@@ -1,0 +1,72 @@
+// Tests de server.mjs:  node --test tests/
+import test from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import { createServer } from "../server.mjs";
+
+async function start() {
+  const server = createServer();
+  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  return { server, base: `http://127.0.0.1:${server.address().port}` };
+}
+
+// Abre /eventos como lo haría movil.html y resuelve con el primer evento "aviso"
+function listen(base) {
+  let req;
+  const first = new Promise((resolve, reject) => {
+    req = http.get(`${base}/eventos`, (res) => {
+      let buf = "";
+      res.on("data", (chunk) => {
+        buf += chunk;
+        const m = buf.match(/event: aviso\ndata: (.*)\n\n/);
+        if (m) resolve(JSON.parse(m[1]));
+      });
+    });
+    req.on("error", reject);
+  });
+  return { first, close: () => req.destroy() };
+}
+
+const until = async (cond) => {
+  for (let i = 0; i < 100 && !cond(); i++) await new Promise((r) => setTimeout(r, 10));
+};
+
+test("un aviso enviado desde el Mac llega al móvil y se cuenta", async () => {
+  const { server, base } = await start();
+  const phone = listen(base);
+  await until(() => server.phones.size === 1);
+  assert.deepEqual(await (await fetch(`${base}/estado`)).json(), { moviles: 1 });
+
+  const aviso = { kind: "hablando", text: "Silencio", vibrate: [200] };
+  const res = await fetch(`${base}/aviso`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(aviso),
+  });
+  assert.deepEqual(await res.json(), { moviles: 1 });
+  assert.deepEqual(await phone.first, aviso);
+
+  phone.close();
+  await until(() => server.phones.size === 0);
+  assert.equal(server.phones.size, 0);
+  server.close();
+});
+
+test("aviso sin JSON → 415; JSON roto → 400", async () => {
+  const { server, base } = await start();
+  const post = (body, type) => fetch(`${base}/aviso`, { method: "POST", headers: { "Content-Type": type }, body });
+  assert.equal((await post("hola", "text/plain")).status, 415);
+  assert.equal((await post("{roto", "application/json")).status, 400);
+  server.close();
+});
+
+test("sirve la app pero no ficheros ocultos ni de fuera de la carpeta", async () => {
+  const { server, base } = await start();
+  const index = await fetch(`${base}/`);
+  assert.equal(index.status, 200);
+  assert.match(index.headers.get("content-type"), /text\/html/);
+  for (const path of ["/%2e%2e/%2e%2e/etc/passwd", "/.git/config", "/PLAN_DE_TRABAJO.md"]) {
+    assert.equal((await fetch(base + path)).status, 404, path);
+  }
+  server.close();
+});

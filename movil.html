@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<!-- movil.html — Página del móvil del profesor (Samsung S24): recibe los avisos de server.mjs y vibra.
+     ESQUELETO. Abrir en Chrome del S24: http://IP-del-Mac:8000/movil.html, con el Mac en el hotspot del S24.
+     La pantalla tiene que quedarse encendida con esta página delante: Chrome para las páginas en segundo plano. -->
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Avisos del aula · móvil</title>
+    <style>
+      body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 1.5rem; text-align: center;
+             font: 1.4rem system-ui, sans-serif; background: #111; color: #fff; transition: background 0.15s; }
+      button { font: inherit; padding: 1.2rem 2rem; border-radius: 1rem; border: 0; }
+      #state.ok { color: #7cff9b; }
+      #state.ko { color: #ff8a80; }
+      #last { font-size: 2.2rem; font-weight: 700; min-height: 3rem; }
+    </style>
+  </head>
+  <body>
+    <button id="start">Activar avisos</button>
+    <div id="state">Toca «Activar avisos»</div>
+    <div id="last" aria-live="assertive"></div>
+    <script>
+      const stateEl = document.querySelector("#state");
+      const lastEl = document.querySelector("#last");
+
+      function setState(text, ok) {
+        stateEl.textContent = text;
+        stateEl.className = ok ? "ok" : "ko";
+      }
+
+      // El toque cuenta como activación del usuario: sin él, Chrome no deja vibrar
+      document.querySelector("#start").addEventListener("click", (e) => {
+        e.target.hidden = true;
+        navigator.vibrate?.(50);
+        // Solo existe en contexto seguro (https o localhost); por http en la IP del Mac no estará
+        navigator.wakeLock?.request("screen").catch(() => {});
+        if (!navigator.vibrate) setState("Este navegador no puede vibrar (¿iOS?): solo verás el color", false);
+
+        const events = new EventSource("/eventos");
+        events.onopen = () => setState("Conectado al portátil", true);
+        events.onerror = () => setState("Sin conexión con el portátil: reintentando…", false);
+        events.addEventListener("aviso", (msg) => {
+          const { text, color, vibrate } = JSON.parse(msg.data);
+          navigator.vibrate?.(vibrate);
+          lastEl.textContent = text || "";
+          document.body.style.background = color;
+          setTimeout(() => (document.body.style.background = ""), 400);
+        });
+      });
+    </script>
+  </body>
+</html>

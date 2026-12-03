@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Signos de aula a voz</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Signos de aula a voz</h1>
+      <span class="badge" title="Ver PLAN_DE_TRABAJO.md, §0">ESQUELETO · signos provisionales, no LSE</span>
+    </header>
+
+    <!-- Franja de estado: lo que el sistema ha entendido y va a hacer -->
+    <div id="strip" aria-live="polite">Cargando el modelo de manos…</div>
+
+    <main>
+      <section class="camera">
+        <video id="webcam" autoplay playsinline muted></video>
+        <canvas id="overlay"></canvas>
+      </section>
+
+      <aside>
+        <button id="btnCamera" disabled>Activar cámara</button>
+        <button id="btnPhone">Probar móvil</button>
+        <p>Móvil del profesor: <strong id="phone">—</strong></p>
+        <p class="hint">Signos provisionales: manos cruzadas en X → «Silencio»; T de tiempo muerto → «Descanso». Mantenlos 0,5 s.</p>
+        <h2>Lo que se ha dicho</h2>
+        <ol id="history"></ol>
+        <pre id="env"></pre>
+      </aside>
+    </main>
+
+    <!-- Destello a pantalla completa (apoyo; el canal principal es la vibración del móvil) -->
+    <div id="flash" aria-hidden="true"></div>
+
+    <script type="module" src="index.js"></script>
+  </body>
+</html>

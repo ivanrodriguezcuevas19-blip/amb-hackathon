@@ -16,6 +16,96 @@ confianza y, si el profesor no lo cancela, lo dice en voz alta al alumnado. Adem
 
 ---
 
+## 0. Estado del código: léelo primero (también vuestros agentes de IA)
+
+**Rama:** `feat/esqueleto-signos-voz`. **Estado: ESQUELETO.** Demuestra la cadena completa, pero casi
+todo es provisional o mínimo. No es el prototipo del día 9.
+
+### 0.1 Qué funciona hoy
+
+Cámara → MediaPipe (21 puntos por mano) → 2 signos **provisionales** mantenidos 0,5 s → voz `es-ES` local
+del sistema → historial con hora + destello verde en el portátil + vibración en el S24.
+Tests: `node --test tests/` (42 tests: los de la P2, `signs.js` y `server.mjs`).
+
+### 0.2 Cómo arrancarlo
+
+1. En el Mac, en la carpeta del repositorio: `node server.mjs` (Node ≥ 18; no hace falta `npm install`).
+2. En el Mac, abrir **http://localhost:8000** → «Activar cámara». No abrir `index.html` con doble clic ni con
+   otro servidor: sin `server.mjs` no hay vibración (el portátil lo indica: «sin servidor»).
+3. Móvil: activar el **hotspot del S24** y conectar el Mac a él. En Chrome del S24, abrir la URL que imprime el
+   servidor en la línea «Móvil (mismo hotspot)» y tocar «Activar avisos». Subir a mano el tiempo de bloqueo
+   de pantalla (§3.3). En el portátil, «Probar móvil» tiene que hacerlo vibrar y poner «conectado».
+4. La primera vez, macOS pregunta si `node` puede aceptar conexiones entrantes: **Permitir**.
+
+### 0.3 ⚠ Signos provisionales: pendiente de decidir y cambiar
+
+| Signo actual | Gesto | De dónde sale | Frase que dice |
+|---|---|---|---|
+| `silencio` | Dos manos abiertas cruzadas en X | Gesto propio de la P2 (`isCrossed` en `gestures.js`) | «Silencio, por favor» |
+| `descanso` | T de «tiempo muerto» con las dos manos | Gesto propio de la P2 (`isTimeOut` en `gestures.js`) | «Hacemos un descanso» |
+
+**No son signos de la LSE.** Están solo para que el esqueleto funcione de punta a punta. Además, los dos son
+de dos manos, y el k-NN (§3.1, opción B) está pensado para signos estáticos de una mano. Pasos para cerrarlo:
+
+1. **Keneth:** consultar los 5 signos de la ficha («silencio», «¿dudas?», «correcto», «repetimos»,
+   «descanso») en el Diccionario normativo de la LSE (CNSE) o en Spread The Sign. Para cada uno, anotar en
+   este plan si es de una o dos manos, estático o con movimiento, y si toca la cara. Proponer sustitutos para
+   los que no encajen.
+2. **Equipo:** decidir la lista final de 5 signos y la frase que dice cada uno, y escribirla en §3.2.
+3. **Iván:** cambiar **solo** la lista `SIGNS` de `signs.js` (`name`, `phrase`, `test`, `holdMs`) y sus tests
+   (`tests/signs.test.mjs`). `index.js` no sabe qué signos hay. Con el k-NN, `test` pasa a ser el clasificador.
+4. Cuando sean definitivos: quitar la etiqueta «ESQUELETO · signos provisionales» y la pista (`.hint`)
+   de `index.html`.
+5. Memoria: decir qué signos de la LSE usamos y si alguno se simplificó.
+
+### 0.4 Archivos, dueño y qué falta
+
+| Archivo | Dueño | Estado | Qué falta |
+|---|---|---|---|
+| `index.html`, `style.css`, `index.js` | Iván (integración) | Esqueleto | Conectar `state.js` y CLAP; zona de interés (§3.4); «no veo tu mano» (fallo 8) |
+| `gestures.js` | Iván | Copiado de la P2 **sin cambios** (sus tests pasan) | Quitar los gestos del mando (puño, deslizar, volumen) cuando llegue el k-NN |
+| `signs.js` | Iván (vocabulario: Keneth) | Provisional (§0.3) | k-NN (§3.1) y vocabulario final |
+| `speech.js` | Dante | Mínimo | *Watchdog* si `onend` no llega, cancelar, audios pregrabados (plan B), elegir la voz preferida (hoy coge la primera `es-ES` local; en el Mac de Iván, «Eddy») |
+| `alerts.js` | Dante | Solo los avisos «hablando» y «prueba» | Ámbar (cuenta atrás), azul (habla un alumno), rojo (no entendido); patrones de vibración que se distingan sin mirar |
+| `movil.html` | Dante | Funciona: vibra y cambia de color | Lo que haga falta para los nuevos avisos (el patrón ya llega en el mensaje) |
+| `server.mjs` | Iván | Funciona, con tests | Nada, salvo que cambie el contrato (§0.5) |
+| `state.js` | Dante | **No existe** | Máquina de estados de §4 (cuenta atrás, cancelación, espera si habla un alumno), pura y con tests |
+| `audio-worker.js` | Iván | **No existe** | CLAP en un Web Worker (§2, §3.5) |
+| `tests/` | Keneth | `gestures` (P2), `signs`, `server` | Tests de `state.js`, matriz de confusión, prueba dejando fuera a una persona |
+
+### 0.5 Contratos entre módulos (no romperlos sin avisar y actualizar aquí)
+
+- `signs.js`: `createSignRecognizer().update({ right, left, t, aspect })` →
+  `{ signs: [{ name, phrase, latencyMs }], progress: [{ hand, progress, name }] }`.
+- `speech.js`: `initSpeech()` → voz o `null`; `speak(text)` → `true` si habla. `speech` (un `EventTarget`)
+  emite `ttsStart` y `ttsEnd` con `detail.text`: con ellos `state.js` ignorará el micro (fallo 3).
+- `alerts.js`: `ALERTS = { tipo: { color, vibrate } }`; `alertTeacher(tipo, texto)` → nº de móviles que
+  lo recibieron, o `null` si no hay servidor.
+- `server.mjs`: `POST /aviso` (JSON, solo desde el propio Mac) se reenvía tal cual a `GET /eventos`
+  (Server-Sent Events, evento `aviso`); `GET /estado` → `{ moviles }`.
+
+### 0.6 Atajos del esqueleto (deuda conocida)
+
+- `index.js` dice el signo en cuanto se reconoce: **no hay cuenta atrás ni cancelación** (es `state.js`).
+- `GestureController` (P2) sigue evaluando los gestos del mando: si salta uno (p. ej. puño 0,7 s), su
+  *cooldown* de 0,8 s bloquea los signos durante ese tiempo.
+- Sin CLAP (segunda señal), sin zona de interés y sin «no veo tu mano».
+- `grep -rn "shortcut:" *.js` lista los atajos marcados en el código.
+
+### 0.7 Reglas para trabajar (personas y agentes de IA)
+
+- Una rama por tarea, creada desde `feat/esqueleto-signos-voz` (o desde `main` cuando se fusione). Nada de
+  commits directos a `main`.
+- Cada uno toca solo los archivos de su rol (§0.4). Lo que cruce roles se conecta por los contratos de §0.5.
+- La lógica va en módulos puros (sin DOM ni imports del CDN) con su test en `tests/`. `node --test tests/`
+  tiene que pasar antes de cada push.
+- Comentarios y textos de la interfaz en español; módulos ES sin *bundler* ni `npm install`.
+- No subir PDF, `.env` ni grabaciones de vídeo o audio de personas (para el k-NN se guardan landmarks, no
+  imágenes). `.gitignore` ya excluye los PDF.
+- Si cambias un contrato, el vocabulario o el estado de un archivo, actualiza este §0 en el mismo commit.
+
+---
+
 ## 1. Qué pide el enunciado y cómo lo cumplimos
 
 | Requisito | Cómo lo cumplimos |
@@ -115,7 +205,8 @@ practica3_hackathon/
   index.html, style.css
   index.js          solo pegamento con el navegador: cámara, micro, DOM, bucle de vídeo
   state.js          máquina de estados y fusión, pura (sin DOM ni imports del CDN) → con tests
-  signs.js          lógica pura: normalización, k-NN, hold (sin DOM) → con tests
+  gestures.js       de la P2: forma de la mano, hold, cooldown y los gestos provisionales → con tests
+  signs.js          lógica pura: vocabulario, normalización, k-NN (sin DOM) → con tests
   audio-worker.js   CLAP en un Web Worker: recibe ventanas a 48 kHz y devuelve {etiqueta, score}
   speech.js         TTS o audio pregrabado; emite eventos ttsStart / ttsEnd
   alerts.js         patrones de color + vibración (envía el aviso a server.mjs)

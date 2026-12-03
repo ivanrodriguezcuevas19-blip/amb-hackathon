@@ -1,0 +1,60 @@
+body {
+  margin: 0;
+  font: 16px/1.4 system-ui, sans-serif;
+  background: #f4f4f4;
+  color: #111;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.5rem 1rem;
+}
+h1 { font-size: 1.4rem; margin: 0; }
+h2 { font-size: 1rem; margin: 1rem 0 0.3rem; }
+.badge {
+  background: #ffd54f;
+  padding: 0.2rem 0.6rem;
+  border-radius: 1rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+#strip {
+  margin: 0 1rem;
+  padding: 0.8rem 1rem;
+  border-radius: 0.5rem;
+  background: #222;
+  color: #fff;
+  font-size: 1.6rem;
+  font-weight: 600;
+}
+#strip.speaking { background: #2e7d32; }
+#strip.warn { background: #b71c1c; }
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
+  gap: 1rem;
+  padding: 1rem;
+}
+.camera { position: relative; }
+/* La vista se ve en espejo; el modelo recibe la imagen sin voltear (ver gestures.js) */
+#webcam, #overlay { width: 100%; transform: scaleX(-1); border-radius: 0.5rem; }
+#overlay { position: absolute; inset: 0; }
+button { font: inherit; padding: 0.6rem 1rem; margin: 0 0.5rem 0.5rem 0; }
+.hint { color: #555; font-size: 0.9rem; }
+#history { padding-left: 1.4rem; }
+#env { font-size: 0.75rem; color: #666; white-space: pre-wrap; }
+#flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+#flash.on { animation: flash 400ms ease-out; }
+@keyframes flash {
+  from { opacity: 0.85; }
+  to { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #flash.on { animation-duration: 800ms; }
+}
