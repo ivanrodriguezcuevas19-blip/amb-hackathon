@@ -18,7 +18,7 @@ confianza y, si el profesor no lo cancela, lo dice **en voz alta y en inglés** 
 
 ## 0. Estado del código: léelo primero (también vuestros agentes de IA)
 
-**Rama:** `feat/esqueleto-signos-voz`. **Estado: ESQUELETO.** Demuestra la cadena completa, pero casi
+**Rama base:** `main` (el esqueleto ya está fusionado). **Estado: ESQUELETO.** Demuestra la cadena completa, pero casi
 todo es provisional o mínimo. No es el prototipo del día 9.
 
 ### 0.1 Qué funciona hoy
@@ -110,8 +110,8 @@ de dos manos, y el k-NN (§3.1, opción B) está pensado para signos estáticos 
 
 ### 0.7 Reglas para trabajar (personas y agentes de IA)
 
-- Una rama por tarea, creada desde `feat/esqueleto-signos-voz` (o desde `main` cuando se fusione). Nada de
-  commits directos a `main`.
+- Una rama por tarea, creada desde `main` (`git switch -c <rol>/<tarea>`). Nada de commits directos a `main`:
+  se fusiona cuando los tests pasan y el resto del equipo lo ha visto.
 - Cada uno toca solo los archivos de su rol (§0.4). Lo que cruce roles se conecta por los contratos de §0.5.
 - La lógica va en módulos puros (sin DOM ni imports del CDN) con su test en `tests/`. `node --test tests/`
   tiene que pasar antes de cada push.
