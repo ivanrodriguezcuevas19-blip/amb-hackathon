@@ -22,9 +22,9 @@ confianza y, si el profesor no lo cancela, lo dice en voz alta al alumnado. Adem
 |---|---|
 | Dos señales de laboratorios distintos | **Señal 1:** manos con MediaPipe Hand Landmarker (lab. de manos, tutorial 4). **Señal 2:** sonido del aula con CLAP en transformers.js (lab. de sonido, tutorial 5). |
 | Todo en el dispositivo | Los modelos se descargan del CDN, pero el vídeo y el audio se procesan en el navegador y no se envían a ningún sitio. Voz con una voz **local** del sistema (`localService === true`). |
-| Estado perceptible | **Canal principal: color, que se percibe de reojo sin leer.** Ámbar pulsante = cuenta atrás (aún se puede cancelar); verde breve = lo estoy diciendo; azul = habla un alumno; rojo corto = no te he entendido. Vibración con patrones distintos si es un móvil Android. **Apoyo secundario:** franja de texto (signo y %, «Diré "Silencio" en 0,8 s») e historial de lo dicho, con hora, para comprobar qué salió por el altavoz. |
+| Estado perceptible | **Canal principal: color, que se percibe de reojo sin leer.** Ámbar pulsante = cuenta atrás (aún se puede cancelar); verde breve = lo estoy diciendo; azul = habla un alumno; rojo corto = no te he entendido. Vibración con patrones distintos en el móvil del profesor (Samsung S24). **Apoyo secundario:** franja de texto (signo y %, «Diré "Silencio" en 0,8 s») e historial de lo dicho, con hora, para comprobar qué salió por el altavoz. |
 | Un fallo previsto | **Falso positivo de signo** (el profesor gesticula al explicar: problema de Midas) → *hold* de 0,5 s + cuenta atrás + cancelación. **Falso positivo de audio** (CLAP oye la propia voz del TTS y avisa de que «habla un alumno») → el micro se ignora mientras habla el TTS y 500 ms después. |
-| Canal adecuado | Persona sorda: **luz o vibración**. Aviso al profesor con un destello de color a pantalla completa en un portátil o móvil en su campo de visión periférica (≤ 3 destellos por segundo) y `navigator.vibrate` si es un móvil Android. La voz es para el alumnado, no para él. |
+| Canal adecuado | Persona sorda: **luz o vibración**. El enunciado pide que lo perciba «sin tener que mirar ni tocar una pantalla», así que el **canal principal es la vibración del móvil Android del profesor (S24)**, que recibe los avisos del portátil por la red local del hotspot del propio móvil (§3.3). Como apoyo, destello de color a pantalla completa en el portátil (≤ 3 destellos por segundo). La voz es para el alumnado, no para él. |
 | Sin simular la discapacidad | No se prueba «haciendo de sordo». Lo que haga falta saber del perfil sale de la ficha de perfil. Para los signos se consulta un diccionario de LSE. |
 | Nivel de ambición | Objetivo: **esperado** (dos señales fusionadas y estado perceptible) para el día 9; **avanzado** (cuándo no actuar y deshacer) para el día 14. |
 
@@ -34,14 +34,14 @@ confianza y, si el profesor no lo cancela, lo dice en voz alta al alumnado. Adem
 
 | Pieza | Tecnología | Versión / modelo | Por qué |
 |---|---|---|---|
-| Base | HTML + CSS + JS (módulos ES), sin bundler | — | Igual que la P1 y la P2. Se publica tal cual en GitHub Pages (https, que la cámara y el micro necesitan). |
+| Base | HTML + CSS + JS (módulos ES), sin bundler | — | Igual que la P1 y la P2. En la demo la sirve `server.mjs` desde el Mac en `localhost` (contexto seguro, que la cámara y el micro necesitan). GitHub Pages queda solo como copia sin vibración: desde una página https el navegador no deja llamar a una IP local. |
 | Señal 1: manos | `@mediapipe/tasks-vision` · HandLandmarker | 1.2.2 (la de la P2; existe la 1.2.3) · `hand_landmarker.task` float16 | Ya lo dominamos: el bucle, el *delegate* GPU→CPU y las defensas anti-Midas están hechos en la P2. |
 | Clasificador de signos | k-NN propio en JS sobre landmarks normalizados (alternativas en el §3) | — | Añadir un signo es grabar muestras, sin entrenar nada. Unas 40 líneas. |
 | Señal 2: audio | **transformers.js** `@huggingface/transformers` · `zero-shot-audio-classification` | 4.3.2 · `Xenova/clap-htsat-unfused` (cuantizado, ≈160 MB, se cachea) | Cumple el requisito de transformers.js y es la base de embeddings de CLAP del enunciado. Sin entrenamiento: etiquetas de texto. |
 | Captura de audio | Web Audio API (`AudioContext({ sampleRate: 48000 })` + AudioWorklet con un búfer circular de ~2 s); `getUserMedia` con `autoGainControl: false` y `noiseSuppression: false` | — | CLAP espera audio mono a 48 kHz en `Float32Array`. El AudioWorklet entrega bloques de 128 muestras y el AGC deforma los umbrales. |
 | Rendimiento | Web Worker para CLAP; `device: 'webgpu'` con *fallback* a `'wasm'`; **como mucho 1 inferencia en vuelo** (si llega otra ventana mientras infiere, se descarta), una cada 1–1,5 s | — | Para que CLAP no congele MediaPipe ni acumule una cola en el worker. Hay que medirlo juntos en el portátil de la feria **antes del día 9**. |
 | Voz (salida) | Web Speech API `speechSynthesis`, voz `es-ES` con `localService === true` (p. ej. Mónica en macOS), elegida tras el evento `voiceschanged` | — | Coste cero y latencia mínima. **Plan B: 5–6 audios pregrabados** en el repositorio (uno por signo + «Perdón, me corrijo»): <500 KB, offline y siempre igual. Descartado `mms-tts-spa`: pesa ≈200 MB más, encima de CLAP. |
-| Aviso al profesor | Destello a pantalla completa + `navigator.vibrate` | — | El canal que percibe una persona sorda. `vibrate` no funciona en iOS: en la demo, Android o solo luz. |
+| Aviso al profesor | `navigator.vibrate` en el S24 + destello en el portátil. `server.mjs`: Node sin dependencias en el Mac; la app le manda el aviso con `fetch` a `localhost` y el móvil lo recibe por Server-Sent Events (`EventSource`) en `http://IP-del-Mac:8000/movil.html` | Node ≥ 18 | El canal que percibe una persona sorda sin mirar. Va por el hotspot del S24: no necesita internet ni el WiFi de la universidad (que suele aislar a los dispositivos entre sí), y el aviso no sale de nuestros dispositivos. `vibrate` no funciona en iOS. |
 | Tests | `node --test` con manos sintéticas | — | Reutilizamos `tests/hands.mjs` de la P2. |
 | Opcional (avanzado) | Whisper `onnx-community/whisper-base` (transformers.js), `language: 'spanish'` | 4.3.2 | Subtítulos de lo que pregunta un alumno, para el profesor. Solo si sobra tiempo: pesa y es lento. |
 
@@ -84,8 +84,12 @@ No inventamos signos ni simplificamos los de la LSE sin decirlo en la memoria.
 | **Móvil Android en el bolsillo** con `navigator.vibrate` | No hay que mirar nada | La app tendría que correr en el móvil, o enviarle un evento al móvil (no son datos de cámara ni de micro, pero añade red) |
 | **Bombilla inteligente** | El canal ideal según el enunciado | Hardware y API externa: fuera de alcance |
 
-**Recomendación:** portátil con destello para la demo, y `vibrate` si se abre en un Android. Mencionar la
-bombilla como trabajo futuro.
+**Decidido:** vibración en el **Samsung S24** del profesor como canal principal y destello en el portátil como
+apoyo. El Mac se conecta al **hotspot del S24** (vale sin datos móviles) y el móvil abre `movil.html`, servida
+por `server.mjs` desde el Mac. Condiciones: la pantalla del móvil tiene que estar encendida con la página
+delante (Chrome detiene las páginas en segundo plano y, al ser `http` en una IP local, no se puede pedir
+*Wake Lock*: hay que subir a mano el tiempo de bloqueo); hay que tocar la página una vez para activar
+`vibrate`; macOS pedirá permiso en el cortafuegos la primera vez. Mencionar la bombilla como trabajo futuro.
 
 ### 3.4 Colocación física (fijarla ya, porque condiciona los umbrales)
 
@@ -114,7 +118,9 @@ practica3_hackathon/
   signs.js          lógica pura: normalización, k-NN, hold (sin DOM) → con tests
   audio-worker.js   CLAP en un Web Worker: recibe ventanas a 48 kHz y devuelve {etiqueta, score}
   speech.js         TTS o audio pregrabado; emite eventos ttsStart / ttsEnd
-  alerts.js         patrones de color + vibración
+  alerts.js         patrones de color + vibración (envía el aviso a server.mjs)
+  server.mjs        Node sin dependencias: sirve la app en localhost y reenvía los avisos al móvil (SSE)
+  movil.html        página del S24: recibe los avisos y vibra
   audio/            audios pregrabados (plan B de la voz)
   tests/            node --test (signs.js con manos sintéticas de la P2; state.js)
   README.md, FALLOS.md
@@ -171,6 +177,7 @@ Hoy es el jueves 3 de diciembre.
 | 6 | Un alumno habla bajito y no se detecta | Falso negativo | Umbral ajustable en el panel técnico; se documenta el límite |
 | 7 | No hay voz local `es-ES` | Fallo técnico | Se usan los audios pregrabados y se avisa al cargar |
 | 8 | Poca luz o mano fuera del encuadre | Falso negativo | El estado dice «no veo tu mano» |
+| 10 | El móvil se desconecta o se le apaga la pantalla | Fallo técnico | El portátil indica «móvil desconectado» (el servidor sabe si hay un `EventSource` abierto) y los avisos siguen por el destello |
 
 **Comprobación de que la respuesta llega a la persona** (para la entrega): (a) a qué distancia y en qué ángulo el
 profesor percibe el destello desde la pizarra; (b) que el historial muestra exactamente lo que se dijo; (c) que
