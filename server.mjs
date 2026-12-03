@@ -117,17 +117,24 @@ export function createServer({ root = ROOT, keepAliveMs = 15000 } = {}) {
 
 // IPs de este equipo en la red local (la del hotspot es la que hay que abrir en el móvil)
 function lanAddresses() {
-  return Object.values(os.networkInterfaces())
-    .flat()
-    .filter((a) => a.family === "IPv4" && !a.internal)
-    .map((a) => a.address);
+  return Object.entries(os.networkInterfaces()).flatMap(([name, addrs]) =>
+    addrs.filter((a) => a.family === "IPv4" && !a.internal).map((a) => ({ name, ip: a.address })),
+  );
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || 8000;
-  createServer().listen(port, "0.0.0.0", () => {
+  const server = createServer();
+  // Cada petición que llega de fuera del Mac (el móvil). Si el móvil «se queda cargando» y aquí no sale
+  // nada, la petición no llega: cortafuegos de macOS, IP equivocada o el Mac no está en el hotspot.
+  server.on("request", (req) => {
+    if (!LOOPBACK.has(req.socket.remoteAddress)) console.log(`← ${req.socket.remoteAddress} ${req.method} ${req.url}`);
+  });
+  server.listen(port, "0.0.0.0", () => {
     console.log(`App (en este Mac):  http://localhost:${port}`);
-    for (const ip of lanAddresses()) console.log(`Móvil (mismo hotspot): http://${ip}:${port}/movil.html`);
-    if (!lanAddresses().length) console.log("Sin red local: conecta el Mac al hotspot del móvil.");
+    const lan = lanAddresses();
+    for (const { name, ip } of lan) console.log(`Móvil (mismo hotspot), interfaz ${name}: http://${ip}:${port}/movil.html`);
+    if (!lan.length) console.log("Sin red local: conecta el Mac al hotspot del móvil.");
+    console.log("Si el móvil se queda cargando, mira PLAN_DE_TRABAJO.md §0.2 (cortafuegos de macOS).");
   });
 }

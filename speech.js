@@ -1,11 +1,14 @@
 // speech.js — Voz para el alumnado (rol: Interacción).
 //
-// ESQUELETO: solo elige una voz local en español y la usa. Falta (PLAN_DE_TRABAJO.md, §0):
+// ESQUELETO: solo elige una voz local en inglés (es un profesor de inglés) y la usa. Falta (PLAN_DE_TRABAJO.md, §0):
 // watchdog si onend no llega, cola o cancelación y audios pregrabados como plan B.
 //
 // Contrato con el resto (no cambiarlo sin avisar): speech emite "ttsStart" y "ttsEnd" para
 // que state.js ignore el micro mientras habla el TTS (fallo previsto n.º 3).
 export const speech = new EventTarget();
+
+// Inglés británico; si no hay voz local en-GB, cualquier otra inglesa local. Cambiar aquí si se prefiere en-US.
+export const VOICE_LANG = "en-GB";
 
 let voice = null;
 
@@ -19,11 +22,11 @@ function loadVoices() {
   });
 }
 
-// Devuelve la voz elegida o null si no hay ninguna local en español (todo en el dispositivo)
+// Devuelve la voz elegida o null si no hay ninguna local en inglés (todo en el dispositivo)
 export async function initSpeech() {
   if (!("speechSynthesis" in window)) return null;
   const local = (await loadVoices()).filter((v) => v.localService);
-  voice = local.find((v) => v.lang === "es-ES") ?? local.find((v) => v.lang.startsWith("es")) ?? null;
+  voice = local.find((v) => v.lang === VOICE_LANG) ?? local.find((v) => v.lang.startsWith("en")) ?? null;
   return voice;
 }
 

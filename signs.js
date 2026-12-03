@@ -2,15 +2,16 @@
 //
 // ESQUELETO · VOCABULARIO PROVISIONAL. Estos dos "signos" son los gestos propios de la P2,
 // NO signos de la LSE. Solo sirven para que el esqueleto funcione de punta a punta.
+// La frase va en inglés: es un profesor de inglés y la voz habla a su alumnado.
 // Se sustituyen cuando se cierre el vocabulario (PLAN_DE_TRABAJO.md, §0 y §3.2).
 // Para cambiar un signo basta con tocar esta lista: index.js no sabe qué signos hay.
 import { GestureController, isTimeOut, isCrossed } from "./gestures.js";
 
 export const SIGNS = [
-  // Manos cruzadas en X (el «silencio» de la P2) → «Silencio»
-  { name: "silencio", phrase: "Silencio, por favor", test: isCrossed, holdMs: 500 },
-  // T de «tiempo muerto» (la «pausa» de la P2) → «Descanso»
-  { name: "descanso", phrase: "Hacemos un descanso", test: isTimeOut, holdMs: 500 },
+  // Manos cruzadas en X (el «silencio» de la P2) → «Silence, please.»
+  { name: "silencio", phrase: "Silence, please.", test: isCrossed, holdMs: 500 },
+  // T de «tiempo muerto» (la «pausa» de la P2) → «Let's take a break.»
+  { name: "descanso", phrase: "Let's take a break.", test: isTimeOut, holdMs: 500 },
 ];
 
 // Sin la activación de la P2 (palma quieta 1 s): el plan la quita (§4). Se mantienen el hold,

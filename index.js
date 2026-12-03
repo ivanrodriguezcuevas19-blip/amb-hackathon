@@ -108,7 +108,7 @@ function recognize(result) {
 // shortcut: dice el signo en cuanto se reconoce, sin cuenta atrás ni cancelación; eso es state.js (Dante)
 async function say({ phrase }) {
   const spoken = speak(phrase);
-  if (!spoken) setStrip(`No hay voz local en español: «${phrase}» no se ha dicho en voz alta`, "warn");
+  if (!spoken) setStrip(`No hay voz local en inglés: «${phrase}» no se ha dicho en voz alta`, "warn");
   addHistory(phrase, spoken);
   const phones = await alertTeacher("hablando", phrase);
   showPhones(phones);
@@ -175,11 +175,11 @@ async function app() {
   voice = v;
   document.querySelector("#env").textContent = [
     `MediaPipe Tasks Vision ${MEDIAPIPE_VERSION} · delegado: ${delegate}`,
-    `Voz: ${voice ? `${voice.name} (${voice.lang}, local)` : "ninguna local en español"}`,
+    `Voz: ${voice ? `${voice.name} (${voice.lang}, local)` : "ninguna local en inglés"}`,
     `Contexto seguro (cámara): ${window.isSecureContext ? "sí" : "no"}`,
   ].join("\n");
   if (voice) setStrip("Listo: activa la cámara");
-  else setStrip("No hay voz local en español: los signos no se dirán en voz alta", "warn");
+  else setStrip("No hay voz local en inglés: los signos no se dirán en voz alta", "warn");
 
   btnCamera.disabled = false;
   btnCamera.addEventListener("click", async () => {

@@ -3,7 +3,7 @@
 > **ESQUELETO.** Los dos signos son provisionales (gestos de la P2, no LSE). Estado, dueños y lo que falta:
 > [`PLAN_DE_TRABAJO.md`, §0](PLAN_DE_TRABAJO.md).
 
-Un profesor sordo hace un signo; el navegador lo reconoce con la cámara y lo dice en voz alta al alumnado.
+Un profesor sordo de inglés hace un signo; el navegador lo reconoce con la cámara y lo dice en voz alta, en inglés, al alumnado.
 Al profesor le avisa con vibración en su móvil y con un destello en el portátil.
 
 ```sh

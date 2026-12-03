@@ -20,7 +20,7 @@ function run(rec, frame, n, t0 = 0) {
 test("manos cruzadas mantenidas 0,5 s → «silencio», una sola vez y sin activación previa", () => {
   const signs = run(createSignRecognizer(), X, 30); // 1 s
   assert.deepEqual(signs.map((s) => s.name), ["silencio"]);
-  assert.equal(signs[0].phrase, "Silencio, por favor");
+  assert.equal(signs[0].phrase, "Silence, please.");
 });
 
 test("T mantenida 0,5 s → «descanso»", () => {

@@ -1,8 +1,8 @@
 # Plan de trabajo · Hackathon de Inteligencia Ambiental · Equipo 9
 
-**Proyecto:** «Signos de aula a voz», un asistente en el navegador para un **profesor sordo** en el aula.
+**Proyecto:** «Signos de aula a voz», un asistente en el navegador para un **profesor sordo de inglés** en el aula.
 El profesor hace un signo de un vocabulario acotado de clase; el sistema lo reconoce, se lo enseña con su
-confianza y, si el profesor no lo cancela, lo dice en voz alta al alumnado. Además escucha el aula y le avisa
+confianza y, si el profesor no lo cancela, lo dice **en voz alta y en inglés** al alumnado. Además escucha el aula y le avisa
 **por luz o vibración** cuando un alumno habla o hay ruido.
 
 > Es un prototipo de hackathon: el objetivo **no** es traducir la LSE completa, sino un vocabulario de
@@ -23,7 +23,7 @@ todo es provisional o mínimo. No es el prototipo del día 9.
 
 ### 0.1 Qué funciona hoy
 
-Cámara → MediaPipe (21 puntos por mano) → 2 signos **provisionales** mantenidos 0,5 s → voz `es-ES` local
+Cámara → MediaPipe (21 puntos por mano) → 2 signos **provisionales** mantenidos 0,5 s → voz local en inglés (`en-GB`)
 del sistema → historial con hora + destello verde en el portátil + vibración en el S24.
 Tests: `node --test tests/` (44 tests: los de la P2, `signs.js` y `server.mjs`).
 
@@ -35,14 +35,26 @@ Tests: `node --test tests/` (44 tests: los de la P2, `signs.js` y `server.mjs`).
 3. Móvil: activar el **hotspot del S24** y conectar el Mac a él. En Chrome del S24, abrir la URL que imprime el
    servidor en la línea «Móvil (mismo hotspot)» y tocar «Activar avisos». Subir a mano el tiempo de bloqueo
    de pantalla (§3.3). En el portátil, «Probar móvil» tiene que hacerlo vibrar y poner «conectado».
-4. La primera vez, macOS pregunta si `node` puede aceptar conexiones entrantes: **Permitir**.
+4. **Si el móvil se queda cargando** y en la terminal del servidor no aparece ninguna línea `← <ip> GET …`,
+   la petición no llega al Mac. Casi siempre es el **cortafuegos de macOS**: bloquea a `node` si no se aceptó
+   (o no se vio) el aviso «¿Permitir conexiones entrantes?». Se arregla una vez por Mac, en la terminal:
+   ```sh
+   NODE=$(realpath "$(which node)")
+   sudo /usr/libexec/ApplicationFirewall/socketfilterfw --add "$NODE"
+   sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp "$NODE"
+   ```
+   O en Ajustes del Sistema → Red → Cortafuegos → Opciones → «+» → ese `node` → «Permitir conexiones
+   entrantes». Con Node de Homebrew, la ruta cambia en cada `brew upgrade node`: hay que repetirlo.
+   Otras causas: el Mac no está conectado al hotspot del S24, o se abrió una IP de otra interfaz (el servidor
+   imprime la interfaz de cada IP). No es por usar `http`: una página `http` carga igual; sin `https` solo se
+   pierde el *Wake Lock*.
 
 ### 0.3 ⚠ Signos provisionales: pendiente de decidir y cambiar
 
 | Signo actual | Gesto | De dónde sale | Frase que dice |
 |---|---|---|---|
-| `silencio` | Dos manos abiertas cruzadas en X | Gesto propio de la P2 (`isCrossed` en `gestures.js`) | «Silencio, por favor» |
-| `descanso` | T de «tiempo muerto» con las dos manos | Gesto propio de la P2 (`isTimeOut` en `gestures.js`) | «Hacemos un descanso» |
+| `silencio` | Dos manos abiertas cruzadas en X | Gesto propio de la P2 (`isCrossed` en `gestures.js`) | «Silence, please.» |
+| `descanso` | T de «tiempo muerto» con las dos manos | Gesto propio de la P2 (`isTimeOut` en `gestures.js`) | «Let's take a break.» |
 
 **No son signos de la LSE.** Están solo para que el esqueleto funcione de punta a punta. Además, los dos son
 de dos manos, y el k-NN (§3.1, opción B) está pensado para signos estáticos de una mano. Pasos para cerrarlo:
@@ -65,7 +77,7 @@ de dos manos, y el k-NN (§3.1, opción B) está pensado para signos estáticos 
 | `index.html`, `style.css`, `index.js` | Iván (integración) | Esqueleto | Conectar `state.js` y CLAP; zona de interés (§3.4); «no veo tu mano» (fallo 8) |
 | `gestures.js` | Iván | Copiado de la P2 **sin cambios** (sus tests pasan) | Quitar los gestos del mando (puño, deslizar, volumen) cuando llegue el k-NN |
 | `signs.js` | Iván (vocabulario: Keneth) | Provisional (§0.3) | k-NN (§3.1) y vocabulario final |
-| `speech.js` | Dante | Mínimo | *Watchdog* si `onend` no llega, cancelar, audios pregrabados (plan B), elegir la voz preferida (hoy coge la primera `es-ES` local; en el Mac de Iván, «Eddy») |
+| `speech.js` | Dante | Mínimo | *Watchdog* si `onend` no llega, cancelar, audios pregrabados (plan B), elegir la voz preferida (hoy coge la primera `en-GB` local, o cualquier inglesa local; cambiar `VOICE_LANG` si se prefiere `en-US`) |
 | `alerts.js` | Dante | Solo los avisos «hablando» y «prueba» | Ámbar (cuenta atrás), azul (habla un alumno), rojo (no entendido); patrones de vibración que se distingan sin mirar |
 | `movil.html` | Dante | Funciona: vibra y cambia de color | Lo que haga falta para los nuevos avisos (el patrón ya llega en el mensaje) |
 | `server.mjs` | Iván | Funciona, con tests | Nada, salvo que cambie el contrato (§0.5) |
@@ -130,7 +142,7 @@ de dos manos, y el k-NN (§3.1, opción B) está pensado para signos estáticos 
 | Señal 2: audio | **transformers.js** `@huggingface/transformers` · `zero-shot-audio-classification` | 4.3.2 · `Xenova/clap-htsat-unfused` (cuantizado, ≈160 MB, se cachea) | Cumple el requisito de transformers.js y es la base de embeddings de CLAP del enunciado. Sin entrenamiento: etiquetas de texto. |
 | Captura de audio | Web Audio API (`AudioContext({ sampleRate: 48000 })` + AudioWorklet con un búfer circular de ~2 s); `getUserMedia` con `autoGainControl: false` y `noiseSuppression: false` | — | CLAP espera audio mono a 48 kHz en `Float32Array`. El AudioWorklet entrega bloques de 128 muestras y el AGC deforma los umbrales. |
 | Rendimiento | Web Worker para CLAP; `device: 'webgpu'` con *fallback* a `'wasm'`; **como mucho 1 inferencia en vuelo** (si llega otra ventana mientras infiere, se descarta), una cada 1–1,5 s | — | Para que CLAP no congele MediaPipe ni acumule una cola en el worker. Hay que medirlo juntos en el portátil de la feria **antes del día 9**. |
-| Voz (salida) | Web Speech API `speechSynthesis`, voz `es-ES` con `localService === true` (p. ej. Mónica en macOS), elegida tras el evento `voiceschanged` | — | Coste cero y latencia mínima. **Plan B: 5–6 audios pregrabados** en el repositorio (uno por signo + «Perdón, me corrijo»): <500 KB, offline y siempre igual. Descartado `mms-tts-spa`: pesa ≈200 MB más, encima de CLAP. |
+| Voz (salida) | Web Speech API `speechSynthesis`, voz en inglés (`en-GB`) con `localService === true` (p. ej. Daniel en macOS), elegida tras el evento `voiceschanged` | — | Coste cero y latencia mínima. **Plan B: 5–6 audios pregrabados** en el repositorio (uno por signo + «Sorry, let me correct that.»): <500 KB, offline y siempre igual. Descartado un TTS de transformers.js (`mms-tts-eng`): pesa ≈200 MB más, encima de CLAP. |
 | Aviso al profesor | `navigator.vibrate` en el S24 + destello en el portátil. `server.mjs`: Node sin dependencias en el Mac; la app le manda el aviso con `fetch` a `localhost` y el móvil lo recibe por Server-Sent Events (`EventSource`) en `http://IP-del-Mac:8000/movil.html` | Node ≥ 18 | El canal que percibe una persona sorda sin mirar. Va por el hotspot del S24: no necesita internet ni el WiFi de la universidad (que suele aislar a los dispositivos entre sí), y el aviso no sale de nuestros dispositivos. `vibrate` no funciona en iOS. |
 | Tests | `node --test` con manos sintéticas | — | Reutilizamos `tests/hands.mjs` de la P2. |
 | Opcional (avanzado) | Whisper `onnx-community/whisper-base` (transformers.js), `language: 'spanish'` | 4.3.2 | Subtítulos de lo que pregunta un alumno, para el profesor. Solo si sobra tiempo: pesa y es lento. |
@@ -158,6 +170,10 @@ persona** (se entrena con dos y se prueba con la tercera): así se ve si funcion
 dependen del movimiento, hay que añadir el desplazamiento (`Track` de la P2) o cambiar el vocabulario.
 
 ### 3.2 Vocabulario
+
+**Idiomas:** el profesor es sordo y signa en **LSE**; la voz dice cada signo **en inglés** al alumnado,
+porque da clase de inglés. Cada signo tiene su frase en inglés (`phrase` en `signs.js`). La interfaz del profesor
+sigue en español.
 
 Propuesta de la ficha: «silencio», «¿dudas?», «correcto», «repetimos», «descanso». **Primera tarea, antes de
 programar el k-NN:** consultar cómo son en LSE (Diccionario normativo de la LSE de la CNSE, o Spread The Sign).
@@ -247,7 +263,7 @@ Hoy es el jueves 3 de diciembre.
 | Lun 7 – Mar 8 | **Fusión mínima** + fallo previsto | Umbrales de CLAP; ignorar el micro con `ttsStart`/`ttsEnd` | Voz que espera si habla un alumno (azul); audios pregrabados de plan B | Matriz de confusión con validación dejando fuera a una persona; casos de fallo (§6); avisar de los fallos de la prueba cruzada a quien le toque |
 | **Mié 9** | **Checkpoint (0,25):** vídeo de 1 min en Aula Global | Montar y subir el vídeo | Guion: empieza diciendo **qué necesidad atendemos**, luego las 2 señales **y su fusión** (la voz espera a que termine el alumno) | Revisar que se vean las dos señales y la fusión |
 | Jue 10 (clase) | Cuándo **no** actuar | Ajustar la regla de esperar según lo visto en clase; zona de interés | Que el estado (color) diga por qué no actúa | Casos: varias personas en cámara, alumno hablando |
-| Vie 11 (clase) | Autonomía, confirmación y **deshacer** | Reconocer el signo «corrección» | Fijar el nivel de autonomía (cuenta atrás + cancelar; «corrección» dice «Perdón, me corrijo») | Probar el deshacer |
+| Vie 11 (clase) | Autonomía, confirmación y **deshacer** | Reconocer el signo «corrección» | Fijar el nivel de autonomía (cuenta atrás + cancelar; «corrección» dice «Sorry, let me correct that.») | Probar el deshacer |
 | Sáb 12 – Dom 13 | Pulir y ensayar | Precargar modelos (caché) y *fallback* CPU/WASM | Ensayo de la demo de la feria (2–3 min) | Página de fallos resueltos + comprobación de que llega al profesor |
 | **Lun 14** | **Feria (1 punto)** | Cada uno responde de su rol | Cada uno prueba 2 prototipos y entrega fallo + sugerencia | Apuntar **todos** los fallos que nos digan |
 | Lun 14 · tarde | Corregir los fallos de la feria | Los suyos | Los suyos | Priorizarlos y repartirlos |
@@ -266,7 +282,7 @@ Hoy es el jueves 3 de diciembre.
 | 9 | `speechSynthesis` no dispara `onend` | Fallo técnico | El watchdog devuelve el sistema a REPOSO y reactiva el micro |
 | 5 | Ruido de sillas o aplausos tomados por voz | Falso positivo | Histéresis de 2 ventanas + etiquetas específicas de «ruido» |
 | 6 | Un alumno habla bajito y no se detecta | Falso negativo | Umbral ajustable en el panel técnico; se documenta el límite |
-| 7 | No hay voz local `es-ES` | Fallo técnico | Se usan los audios pregrabados y se avisa al cargar |
+| 7 | No hay voz local en inglés | Fallo técnico | Se usan los audios pregrabados y se avisa al cargar |
 | 8 | Poca luz o mano fuera del encuadre | Falso negativo | El estado dice «no veo tu mano» |
 | 10 | El móvil se desconecta o se le apaga la pantalla | Fallo técnico | El portátil indica «móvil desconectado» (el servidor sabe si hay un `EventSource` abierto) y los avisos siguen por el destello |
 
