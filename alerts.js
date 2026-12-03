@@ -10,8 +10,13 @@ export const ALERTS = {
 
 const flashEl = document.querySelector("#flash");
 
-// Un solo destello de 400 ms: muy por debajo del límite de 3 destellos por segundo
+let lastFlash = -Infinity;
+
+// Un destello de 400 ms. Se ignoran los que lleguen antes de 400 ms (p. ej. pulsar «Probar móvil»
+// muy rápido): así nunca hay más de 3 destellos por segundo (riesgo fotosensible).
 function flash(color) {
+  if (performance.now() - lastFlash < 400) return;
+  lastFlash = performance.now();
   flashEl.style.background = color;
   flashEl.classList.remove("on");
   void flashEl.offsetWidth; // reinicia la animación si llegan dos avisos seguidos

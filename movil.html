@@ -32,13 +32,16 @@
       // El toque cuenta como activación del usuario: sin él, Chrome no deja vibrar
       document.querySelector("#start").addEventListener("click", (e) => {
         e.target.hidden = true;
-        navigator.vibrate?.(50);
+        // vibrate devuelve false si el navegador lo bloquea; no existe en iOS
+        const canVibrate = navigator.vibrate?.(50) === true;
         // Solo existe en contexto seguro (https o localhost); por http en la IP del Mac no estará
         navigator.wakeLock?.request("screen").catch(() => {});
-        if (!navigator.vibrate) setState("Este navegador no puede vibrar (¿iOS?): solo verás el color", false);
 
         const events = new EventSource("/eventos");
-        events.onopen = () => setState("Conectado al portátil", true);
+        events.onopen = () =>
+          canVibrate
+            ? setState("Conectado al portátil", true)
+            : setState("Conectado, pero este navegador no deja vibrar: solo verás el color", false);
         events.onerror = () => setState("Sin conexión con el portátil: reintentando…", false);
         events.addEventListener("aviso", (msg) => {
           const { text, color, vibrate } = JSON.parse(msg.data);

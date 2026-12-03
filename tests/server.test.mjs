@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import net from "node:net";
 import { createServer } from "../server.mjs";
 
 async function start() {
@@ -57,6 +58,33 @@ test("aviso sin JSON → 415; JSON roto → 400", async () => {
   const post = (body, type) => fetch(`${base}/aviso`, { method: "POST", headers: { "Content-Type": type }, body });
   assert.equal((await post("hola", "text/plain")).status, 415);
   assert.equal((await post("{roto", "application/json")).status, 400);
+  server.close();
+});
+
+test("DNS rebinding: un aviso con un Host que no es localhost → 403", async () => {
+  const { server, base } = await start();
+  const status = await new Promise((resolve) => {
+    const req = http.request(`${base}/aviso`, {
+      method: "POST",
+      headers: { Host: "atacante.example:8000", "Content-Type": "application/json" },
+    }, (res) => resolve(res.statusCode));
+    req.end("{}");
+  });
+  assert.equal(status, 403);
+  server.close();
+});
+
+test("una URL malformada no tumba el servidor", async () => {
+  const { server, base } = await start();
+  const { port } = server.address();
+  const raw = await new Promise((resolve) => {
+    const sock = net.connect(port, "127.0.0.1", () => sock.end("GET http://[mal HTTP/1.1\r\nHost: localhost\r\n\r\n"));
+    let out = "";
+    sock.on("data", (d) => (out += d));
+    sock.on("close", () => resolve(out));
+  });
+  assert.match(raw, /^HTTP\/1\.1 400[\s\S]*URL no válida/); // la responde server.mjs, no Node
+  assert.equal((await fetch(`${base}/estado`)).status, 200); // sigue vivo
   server.close();
 });
 

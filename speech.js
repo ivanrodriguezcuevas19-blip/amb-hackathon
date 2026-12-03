@@ -33,7 +33,11 @@ export function speak(text) {
   u.voice = voice;
   u.lang = voice.lang;
   u.onstart = () => speech.dispatchEvent(new CustomEvent("ttsStart", { detail: { text } }));
-  u.onend = u.onerror = () => speech.dispatchEvent(new CustomEvent("ttsEnd", { detail: { text } }));
+  u.onend = () => speech.dispatchEvent(new CustomEvent("ttsEnd", { detail: { text } }));
+  u.onerror = (e) => {
+    console.warn("speechSynthesis:", e.error); // p. ej. "not-allowed" si no hubo clic antes
+    u.onend();
+  };
   speechSynthesis.speak(u);
   return true;
 }

@@ -31,6 +31,7 @@ const TYPES = {
 };
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 const MAX_BODY = 4096;
+const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 
 export function createServer({ root = ROOT, keepAliveMs = 15000 } = {}) {
   const phones = new Set();
@@ -46,7 +47,7 @@ export function createServer({ root = ROOT, keepAliveMs = 15000 } = {}) {
     phones.add(res);
     // Comentario periódico para que el hotspot o el navegador no cierren la conexión inactiva
     const ping = setInterval(() => res.write(": ping\n\n"), keepAliveMs);
-    req.on("close", () => {
+    res.on("close", () => {
       clearInterval(ping);
       phones.delete(res);
     });
@@ -55,6 +56,8 @@ export function createServer({ root = ROOT, keepAliveMs = 15000 } = {}) {
   function alert(req, res) {
     // Solo la app del propio Mac puede hacer vibrar el móvil, no cualquiera del hotspot
     if (!LOOPBACK.has(req.socket.remoteAddress)) return json(res, 403, { error: "solo desde este equipo" });
+    // Contra DNS rebinding: una web externa que resuelva a 127.0.0.1 llega con su propio Host
+    if (!LOCAL_HOST.test(req.headers.host ?? "")) return json(res, 403, { error: "Host no válido" });
     // Exigir JSON obliga a otras webs abiertas en el Mac a pasar por CORS (que no permitimos)
     if (!req.headers["content-type"]?.startsWith("application/json")) return json(res, 415, { error: "JSON" });
     let body = "";
@@ -96,7 +99,12 @@ export function createServer({ root = ROOT, keepAliveMs = 15000 } = {}) {
   }
 
   const server = http.createServer((req, res) => {
-    const { pathname } = new URL(req.url, "http://x");
+    let pathname;
+    try {
+      pathname = new URL(req.url, "http://x").pathname;
+    } catch {
+      return json(res, 400, { error: "URL no válida" }); // sin esto, una URL rara tumba el servidor
+    }
     if (req.method === "GET" && pathname === "/eventos") return events(req, res);
     if (req.method === "POST" && pathname === "/aviso") return alert(req, res);
     if (req.method === "GET" && pathname === "/estado") return json(res, 200, { moviles: phones.size });
