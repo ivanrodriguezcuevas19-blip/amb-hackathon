@@ -11,7 +11,7 @@ import {
   HandLandmarker,
   DrawingUtils,
 } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.2/vision_bundle.mjs";
-import { createSignRecognizer } from "./signs.js";
+import { SIGNS, createSignRecognizer } from "./signs.js";
 import { speech, initSpeech, speak } from "./speech.js";
 import { alertTeacher } from "./alerts.js";
 
@@ -20,13 +20,18 @@ const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPI
 const MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
 
-const stripEl = document.querySelector("#strip");
+const stateEl = document.querySelector("#state");
+const stateLabelEl = document.querySelector("#stateLabel");
+const statePhraseEl = document.querySelector("#statePhrase");
 const btnCamera = document.querySelector("#btnCamera");
 const video = document.querySelector("#webcam");
 const canvas = document.querySelector("#overlay");
 const ctx = canvas.getContext("2d");
 const historyEl = document.querySelector("#history");
 const phoneEl = document.querySelector("#phone");
+const phoneLampEl = document.querySelector("#phoneLamp");
+const signsEl = document.querySelector("#signs");
+const signCards = new Map(); // name → <li> de la ficha del signo
 
 let handLandmarker;
 let delegate;
@@ -36,9 +41,28 @@ let voice = null;
 let speaking = false;
 const recognizer = createSignRecognizer();
 
-function setStrip(text, kind = "") {
-  if (stripEl.textContent !== text) stripEl.textContent = text;
-  stripEl.className = kind;
+// Banda de estado. kind: idle | holding | speaking | warn (los colores del plan, §1).
+// Se llama en cada fotograma: solo toca el DOM si algo cambia.
+function setState(kind, label, phrase = "") {
+  if (stateEl.dataset.state !== kind) stateEl.dataset.state = kind;
+  if (stateLabelEl.textContent !== label) stateLabelEl.textContent = label;
+  if (statePhraseEl.textContent !== phrase) statePhraseEl.textContent = phrase;
+}
+
+function renderSigns() {
+  for (const { name, phrase, gesture } of SIGNS) {
+    const li = document.createElement("li");
+    const p = document.createElement("p");
+    p.className = "sign-phrase";
+    p.lang = "en";
+    p.textContent = phrase;
+    const g = document.createElement("p");
+    g.className = "sign-gesture";
+    g.textContent = gesture ?? name;
+    li.append(p, g);
+    signsEl.append(li);
+    signCards.set(name, li);
+  }
 }
 
 // Con GPU si se puede; si no, CPU. Para comparar: ?delegate=cpu
@@ -98,9 +122,11 @@ function recognize(result) {
     aspect,
   });
   drawProgress(progress);
-  if (!speaking) {
-    if (progress.length) setStrip(`Manteniendo «${progress[0].name}»…`);
-    else if (voice) setStrip("Esperando un signo");
+  const holding = progress[0]?.name ?? null;
+  for (const [name, li] of signCards) li.classList.toggle("active", name === holding);
+  if (!speaking && voice) {
+    if (holding) setState("holding", "Mantén el signo…", SIGNS.find((s) => s.name === holding).phrase);
+    else setState("idle", "Esperando un signo");
   }
   for (const sign of signs) say(sign);
 }
@@ -108,21 +134,32 @@ function recognize(result) {
 // shortcut: dice el signo en cuanto se reconoce, sin cuenta atrás ni cancelación; eso es state.js (Dante)
 async function say({ phrase }) {
   const spoken = speak(phrase);
-  if (!spoken) setStrip(`No hay voz local en inglés: «${phrase}» no se ha dicho en voz alta`, "warn");
+  if (!spoken) setState("warn", "No hay voz local en inglés: no se ha dicho en voz alta", phrase);
   addHistory(phrase, spoken);
   const phones = await alertTeacher("hablando", phrase);
   showPhones(phones);
 }
 
 function addHistory(phrase, spoken) {
-  const li = document.createElement("li");
-  const time = new Date().toLocaleTimeString("es-ES");
-  li.textContent = `${time} · ${phrase}${spoken ? "" : " (sin voz)"}`;
-  historyEl.prepend(li);
+  historyEl.querySelector(".empty")?.remove();
+  const tr = document.createElement("tr");
+  const time = document.createElement("td");
+  time.textContent = new Date().toLocaleTimeString("es-ES");
+  const said = document.createElement("td");
+  said.lang = "en";
+  said.textContent = phrase;
+  if (!spoken) {
+    said.className = "muted";
+    said.title = "No se dijo en voz alta: no había voz local en inglés";
+  }
+  tr.append(time, said);
+  historyEl.prepend(tr);
 }
 
 function showPhones(count) {
-  phoneEl.textContent = count === null ? "sin servidor (node server.mjs)" : count > 0 ? "conectado" : "desconectado";
+  phoneEl.textContent =
+    count === null ? "Sin servidor: arranca con ./demo.sh" : count > 0 ? "Conectado" : "Desconectado";
+  phoneLampEl.className = count > 0 ? "lamp on" : "lamp off";
 }
 
 function drawHands(result) {
@@ -150,7 +187,7 @@ function drawProgress(items) {
 
 speech.addEventListener("ttsStart", (e) => {
   speaking = true;
-  setStrip(`Diciendo: «${e.detail.text}»`, "speaking");
+  setState("speaking", "Diciendo en voz alta", e.detail.text);
 });
 speech.addEventListener("ttsEnd", () => {
   speaking = false;
@@ -168,29 +205,31 @@ async function app() {
   document.querySelector("#btnPhone").addEventListener("click", async () => {
     showPhones(await alertTeacher("prueba", "Prueba"));
   });
+  renderSigns();
   pollPhones();
   setInterval(pollPhones, 3000);
 
   const [, v] = await Promise.all([createHandLandmarker(), initSpeech()]);
   voice = v;
   document.querySelector("#env").textContent = [
-    `MediaPipe Tasks Vision ${MEDIAPIPE_VERSION} · delegado: ${delegate}`,
+    `MediaPipe Tasks Vision ${MEDIAPIPE_VERSION}, delegado ${delegate}`,
     `Voz: ${voice ? `${voice.name} (${voice.lang}, local)` : "ninguna local en inglés"}`,
     `Contexto seguro (cámara): ${window.isSecureContext ? "sí" : "no"}`,
   ].join("\n");
-  if (voice) setStrip("Listo: activa la cámara");
-  else setStrip("No hay voz local en inglés: los signos no se dirán en voz alta", "warn");
+  if (voice) setState("idle", "Listo. Activa la cámara para empezar.");
+  else setState("warn", "No hay voz local en inglés: los signos no se dirán en voz alta");
 
   btnCamera.disabled = false;
   btnCamera.addEventListener("click", async () => {
     btnCamera.disabled = true;
     try {
       await startCamera();
-      btnCamera.hidden = true;
+      document.querySelector("#cameraEmpty").hidden = true;
+      if (voice) setState("idle", "Esperando un signo");
       requestAnimationFrame(predictWebcam);
     } catch (error) {
       console.error(error);
-      setStrip(`Error con la cámara: ${error.message}`, "warn");
+      setState("warn", `No se pudo activar la cámara: ${error.message}`);
       btnCamera.disabled = false;
     }
   });
@@ -200,5 +239,5 @@ try {
   await app();
 } catch (error) {
   console.error(error);
-  setStrip(`Error: ${error.message}`, "warn");
+  setState("warn", `No se pudo arrancar: ${error.message}`);
 }

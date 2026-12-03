@@ -67,7 +67,7 @@ de dos manos, y el k-NN (§3.1, opción B) está pensado para signos estáticos 
    este plan si es de una o dos manos, estático o con movimiento, y si toca la cara. Proponer sustitutos para
    los que no encajen.
 2. **Equipo:** decidir la lista final de 5 signos y la frase que dice cada uno, y escribirla en §3.2.
-3. **Iván:** cambiar **solo** la lista `SIGNS` de `signs.js` (`name`, `phrase`, `test`, `holdMs`) y sus tests
+3. **Iván:** cambiar **solo** la lista `SIGNS` de `signs.js` (`name`, `phrase` en inglés, `gesture` en español, `test`, `holdMs`) y sus tests
    (`tests/signs.test.mjs`). `index.js` no sabe qué signos hay. Con el k-NN, `test` pasa a ser el clasificador.
 4. Cuando sean definitivos: quitar la etiqueta «ESQUELETO · signos provisionales» y la pista (`.hint`)
    de `index.html`.
@@ -90,7 +90,8 @@ de dos manos, y el k-NN (§3.1, opción B) está pensado para signos estáticos 
 
 ### 0.5 Contratos entre módulos (no romperlos sin avisar y actualizar aquí)
 
-- `signs.js`: `createSignRecognizer().update({ right, left, t, aspect })` →
+- `signs.js`: `SIGNS` (la interfaz pinta una ficha por signo con `phrase` y `gesture`);
+  `createSignRecognizer().update({ right, left, t, aspect })` →
   `{ signs: [{ name, phrase, latencyMs }], progress: [{ hand, progress, name }] }`.
 - `speech.js`: `initSpeech()` → voz o `null`; `speak(text)` → `true` si habla. `speech` (un `EventTarget`)
   emite `ttsStart` y `ttsEnd` con `detail.text`: con ellos `state.js` ignorará el micro (fallo 3).

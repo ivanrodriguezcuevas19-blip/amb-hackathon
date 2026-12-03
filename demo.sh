@@ -1,36 +1,59 @@
 #!/bin/sh
 # demo.sh — Arranca server.mjs con el cortafuegos de macOS abierto para node SOLO mientras dura la demo.
 #
-# Uso:  ./demo.sh          (pide la contraseña de administrador una vez)
+# Uso:  ./demo.sh          (sin sudo: el script lo pide una vez)
 # Al parar con Ctrl+C, al cerrar la terminal o si el servidor falla, vuelve a bloquear node.
-# Si el Mac se apaga de golpe, la regla se queda hasta la próxima vez que se ejecute este script.
-#
-# shortcut: al terminar SIEMPRE quita la regla de node, aunque ya la tuvieras permitida de antes.
+# Si node ya estaba permitido antes de la demo, se respeta y no se quita.
+# Si el Mac se apaga en mitad de la demo, la regla se quita la próxima vez que se ejecute este script.
 set -eu
 
 FW=/usr/libexec/ApplicationFirewall/socketfilterfw
+cd "$(dirname "$0")"
+MARK=.tmp/demo-firewall # existe mientras la regla la puso este script
 
-# El script se vuelve a lanzar como root, pasándole la ruta real de node: con sudo, el PATH
-# puede no incluir Homebrew. Así la limpieza final no vuelve a pedir la contraseña.
+# 1. Como tu usuario: localizar node y volver a lanzarse como root. Root hace falta para el cortafuegos
+#    y para quitar la regla al final sin volver a pedir la contraseña (p. ej. al cerrar la terminal).
 if [ "$(id -u)" -ne 0 ]; then
-  NODE=$(realpath "$(command -v node)")
-  exec sudo "$0" "$NODE"
+  NODE_CMD=$(command -v node || true)
+  [ -x "$NODE_CMD" ] || { echo "No encuentro node. Instálalo (Node ≥ 18) y vuelve a probar." >&2; exit 1; }
+  exec sudo "$0" "$(realpath "$NODE_CMD")"
 fi
 
-NODE=${1:?falta la ruta de node}
-USER_NAME=${SUDO_USER:?ejecuta ./demo.sh sin sudo}
-cd "$(dirname "$0")"
+# 2. Como root
+[ -n "${SUDO_USER:-}" ] && [ "$#" -eq 1 ] || { echo "Ejecuta ./demo.sh sin sudo." >&2; exit 1; }
+NODE=$1
+case "$NODE" in */node) ;; *) echo "Ruta de node no válida: $NODE" >&2; exit 1 ;; esac
+[ -f "$NODE" ] && [ -x "$NODE" ] || { echo "Ruta de node no válida: $NODE" >&2; exit 1; }
 
+# ¿Ya estaba permitido? Si lo está y no hay marca nuestra, es una regla tuya: no se toca.
+OWN=1
+if "$FW" --listapps | grep -qF "$NODE" && [ ! -e "$MARK" ]; then OWN=0; fi
+
+PID=
 close() {
-  "$FW" --remove "$NODE" >/dev/null 2>&1 || true
-  echo "Cortafuegos: node vuelve a estar bloqueado."
+  [ -n "$PID" ] && kill "$PID" 2>/dev/null && wait "$PID" 2>/dev/null || true
+  if [ "$OWN" -eq 1 ]; then
+    "$FW" --remove "$NODE" >/dev/null 2>&1 || true
+    rm -f "$MARK"
+    echo "Cortafuegos: node vuelve a estar bloqueado." || true
+  fi
 }
 trap close EXIT
-trap 'exit 130' INT TERM HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
 
-"$FW" --add "$NODE" >/dev/null
-"$FW" --unblockapp "$NODE" >/dev/null
-echo "Cortafuegos: node permitido mientras dure la demo ($NODE)."
+if [ "$OWN" -eq 1 ]; then
+  sudo -u "$SUDO_USER" mkdir -p .tmp # como tu usuario: .tmp/ no debe quedar con dueño root
+  sudo -u "$SUDO_USER" touch "$MARK"
+  "$FW" --add "$NODE" >/dev/null
+  "$FW" --unblockapp "$NODE" >/dev/null
+  echo "Cortafuegos: node permitido mientras dure la demo ($NODE)."
+else
+  echo "Cortafuegos: node ya estaba permitido antes; se deja como estaba."
+fi
 
-# El servidor corre como tu usuario, no como root
-sudo -u "$USER_NAME" "$NODE" server.mjs
+# 3. El servidor corre como tu usuario, en segundo plano: así `wait` se interrumpe con Ctrl+C o al
+#    cerrar la terminal y la limpieza se hace en el momento, sin esperar a que node termine solo.
+sudo -u "$SUDO_USER" "$NODE" server.mjs &
+PID=$!
+wait "$PID"

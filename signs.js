@@ -4,14 +4,15 @@
 // NO signos de la LSE. Solo sirven para que el esqueleto funcione de punta a punta.
 // La frase va en inglés: es un profesor de inglés y la voz habla a su alumnado.
 // Se sustituyen cuando se cierre el vocabulario (PLAN_DE_TRABAJO.md, §0 y §3.2).
-// Para cambiar un signo basta con tocar esta lista: index.js no sabe qué signos hay.
+// Para cambiar un signo basta con tocar esta lista: index.js no sabe qué signos hay (pinta las fichas
+// con `phrase` y `gesture`, la descripción del gesto que ve el profesor).
 import { GestureController, isTimeOut, isCrossed } from "./gestures.js";
 
 export const SIGNS = [
   // Manos cruzadas en X (el «silencio» de la P2) → «Silence, please.»
-  { name: "silencio", phrase: "Silence, please.", test: isCrossed, holdMs: 500 },
+  { name: "silencio", phrase: "Silence, please.", gesture: "Manos cruzadas en X", test: isCrossed, holdMs: 500 },
   // T de «tiempo muerto» (la «pausa» de la P2) → «Let's take a break.»
-  { name: "descanso", phrase: "Let's take a break.", test: isTimeOut, holdMs: 500 },
+  { name: "descanso", phrase: "Let's take a break.", gesture: "T de «tiempo muerto»", test: isTimeOut, holdMs: 500 },
 ];
 
 // Sin la activación de la P2 (palma quieta 1 s): el plan la quita (§4). Se mantienen el hold,

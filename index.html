@@ -4,31 +4,66 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Signos de aula a voz</title>
+    <!-- Tipografía pensada para leerse de lejos y con baja visión; si no carga, se usa la del sistema -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;800&display=swap"
+    />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <header>
+    <header class="top">
       <h1>Signos de aula a voz</h1>
-      <span class="badge" title="Ver PLAN_DE_TRABAJO.md, §0">ESQUELETO · signos provisionales, no LSE</span>
+      <p class="draft" title="Ver PLAN_DE_TRABAJO.md, §0">Esqueleto: signos provisionales, todavía no son LSE</p>
     </header>
 
-    <!-- Franja de estado: lo que el sistema ha entendido y va a hacer -->
-    <div id="strip" aria-live="polite">Cargando el modelo de manos…</div>
+    <!-- Banda de estado: su color se percibe de reojo; la frase es lo que oye la clase -->
+    <section id="state" class="state" data-state="idle" aria-live="polite">
+      <p id="stateLabel" class="state-label">Cargando el modelo de manos</p>
+      <p id="statePhrase" class="state-phrase" lang="en"></p>
+    </section>
 
-    <main>
-      <section class="camera">
+    <main class="desk">
+      <section class="camera" aria-label="Cámara">
         <video id="webcam" autoplay playsinline muted></video>
         <canvas id="overlay"></canvas>
+        <div class="camera-empty" id="cameraEmpty">
+          <p>La cámara está apagada.</p>
+          <button id="btnCamera" class="primary" disabled>Activar cámara</button>
+        </div>
       </section>
 
-      <aside>
-        <button id="btnCamera" disabled>Activar cámara</button>
-        <button id="btnPhone">Probar móvil</button>
-        <p>Móvil del profesor: <strong id="phone">—</strong></p>
-        <p class="hint">Signos provisionales: manos cruzadas en X → «Silence, please.»; T de tiempo muerto → «Let's take a break.». Mantenlos 0,5 s.</p>
-        <h2>Lo que se ha dicho</h2>
-        <ol id="history"></ol>
-        <pre id="env"></pre>
+      <aside class="side">
+        <section>
+          <h2>Signos</h2>
+          <p class="note">Mantén el signo medio segundo.</p>
+          <ul id="signs" class="signs"></ul>
+        </section>
+
+        <section>
+          <h2>Móvil del profesor</h2>
+          <div class="phone">
+            <span id="phoneLamp" class="lamp" aria-hidden="true"></span>
+            <span id="phone">Comprobando…</span>
+            <button id="btnPhone" class="secondary">Probar móvil</button>
+          </div>
+        </section>
+
+        <section>
+          <h2>Lo que ha oído la clase</h2>
+          <table class="log">
+            <tbody id="history">
+              <tr class="empty"><td colspan="2">Todavía no se ha dicho nada.</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <details class="tech">
+          <summary>Información técnica</summary>
+          <pre id="env"></pre>
+        </details>
       </aside>
     </main>
 
