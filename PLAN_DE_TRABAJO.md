@@ -25,7 +25,7 @@ todo es provisional o mínimo. No es el prototipo del día 9.
 
 Cámara → MediaPipe (21 puntos por mano) → 2 signos **provisionales** mantenidos 0,5 s → voz `es-ES` local
 del sistema → historial con hora + destello verde en el portátil + vibración en el S24.
-Tests: `node --test tests/` (42 tests: los de la P2, `signs.js` y `server.mjs`).
+Tests: `node --test tests/` (44 tests: los de la P2, `signs.js` y `server.mjs`).
 
 ### 0.2 Cómo arrancarlo
 
