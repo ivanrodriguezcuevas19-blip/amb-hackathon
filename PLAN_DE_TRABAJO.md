@@ -187,5 +187,3 @@ la latencia desde el signo hasta la voz es menor de 2 s. Medidlo y ponedlo en `F
   cuando la energía del audio supera un umbral (puerta RMS).
 - **Discrepancia de fechas:** el enunciado dice que la reflexión se entrega hasta las **21:00** en un sitio y
   hasta las 23:59 en otro. Entregadla antes de las 21:00.
-- **La ficha de equipo** tiene vacío «Persona y espacio, en una frase». Propuesta: «Un profesor sordo que da
-  clase en un aula universitaria de oyentes».
