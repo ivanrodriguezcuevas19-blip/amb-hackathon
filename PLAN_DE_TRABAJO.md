@@ -29,25 +29,28 @@ Tests: `node --test tests/` (44 tests: los de la P2, `signs.js` y `server.mjs`).
 
 ### 0.2 Cómo arrancarlo
 
-1. En el Mac, en la carpeta del repositorio: `node server.mjs` (Node ≥ 18; no hace falta `npm install`).
+1. En el Mac, en la carpeta del repositorio:
+   - **Con el móvil:** `./demo.sh`. Pide la contraseña de administrador, permite a `node` recibir conexiones
+     en el cortafuegos de macOS **solo mientras corre el servidor** y lo vuelve a bloquear al parar (Ctrl+C,
+     cerrar la terminal o si el servidor falla). Así no queda nada abierto ni hay que acordarse de cerrarlo.
+   - **Solo el portátil** (sin móvil): `node server.mjs`. No toca el cortafuegos.
+   - Node ≥ 18; no hace falta `npm install`.
 2. En el Mac, abrir **http://localhost:8000** → «Activar cámara». No abrir `index.html` con doble clic ni con
    otro servidor: sin `server.mjs` no hay vibración (el portátil lo indica: «sin servidor»).
 3. Móvil: activar el **hotspot del S24** y conectar el Mac a él. En Chrome del S24, abrir la URL que imprime el
    servidor en la línea «Móvil (mismo hotspot)» y tocar «Activar avisos». Subir a mano el tiempo de bloqueo
    de pantalla (§3.3). En el portátil, «Probar móvil» tiene que hacerlo vibrar y poner «conectado».
-4. **Si el móvil se queda cargando** y en la terminal del servidor no aparece ninguna línea `← <ip> GET …`,
-   la petición no llega al Mac. Casi siempre es el **cortafuegos de macOS**: bloquea a `node` si no se aceptó
-   (o no se vio) el aviso «¿Permitir conexiones entrantes?». Se arregla una vez por Mac, en la terminal:
-   ```sh
-   NODE=$(realpath "$(which node)")
-   sudo /usr/libexec/ApplicationFirewall/socketfilterfw --add "$NODE"
-   sudo /usr/libexec/ApplicationFirewall/socketfilterfw --unblockapp "$NODE"
-   ```
-   O en Ajustes del Sistema → Red → Cortafuegos → Opciones → «+» → ese `node` → «Permitir conexiones
-   entrantes». Con Node de Homebrew, la ruta cambia en cada `brew upgrade node`: hay que repetirlo.
-   Otras causas: el Mac no está conectado al hotspot del S24, o se abrió una IP de otra interfaz (el servidor
-   imprime la interfaz de cada IP). No es por usar `http`: una página `http` carga igual; sin `https` solo se
-   pierde el *Wake Lock*.
+4. **Si el móvil se queda cargando** y en la terminal no aparece ninguna línea `← <ip> GET …`, la petición no
+   llega al Mac:
+   - ¿Se arrancó con `./demo.sh` y no con `node server.mjs`? Sin el script, el cortafuegos de macOS bloquea a
+     `node` y el móvil se queda cargando sin error.
+   - ¿El Mac está conectado al hotspot del S24? ¿Se abrió la IP de la interfaz correcta? (El servidor imprime
+     la interfaz de cada IP.)
+   - No es por usar `http`: una página `http` carga igual; sin `https` solo se pierde el *Wake Lock*.
+5. Por qué no se permite `node` para siempre: la regla vale para **cualquier** programa de `node` en
+   **cualquier** red (p. ej. un WiFi público). Si se apaga el Mac en mitad de la demo, la regla se queda hasta
+   la próxima vez que se ejecute `./demo.sh`. Ojo: al terminar, el script quita la regla de `node` aunque ya
+   la tuvieras de antes.
 
 ### 0.3 ⚠ Signos provisionales: pendiente de decidir y cambiar
 

@@ -135,6 +135,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const lan = lanAddresses();
     for (const { name, ip } of lan) console.log(`Móvil (mismo hotspot), interfaz ${name}: http://${ip}:${port}/movil.html`);
     if (!lan.length) console.log("Sin red local: conecta el Mac al hotspot del móvil.");
-    console.log("Si el móvil se queda cargando, mira PLAN_DE_TRABAJO.md §0.2 (cortafuegos de macOS).");
+    console.log("Si el móvil se queda cargando: arranca con ./demo.sh (cortafuegos de macOS). Más en PLAN_DE_TRABAJO.md §0.2.");
   });
 }
