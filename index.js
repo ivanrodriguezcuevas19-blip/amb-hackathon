@@ -1,9 +1,10 @@
 // index.js — Pegamento con el navegador: cámara, bucle de vídeo y DOM.
 //
-// ESQUELETO (PLAN_DE_TRABAJO.md, §0): cámara → signo provisional (signs.js) → voz (speech.js)
-// + aviso al profesor (alerts.js → server.mjs → movil.html). Todavía NO hay: cuenta atrás ni
-// cancelación (state.js), segunda señal (CLAP), zona de interés ni k-NN.
-// La lógica va en módulos puros con tests (signs.js, y state.js cuando exista); aquí solo se conecta.
+// Cámara → signo (signs.js) → máquina de estados (state.js: cuenta atrás, cancelación, espera si habla un
+// alumno) → voz (speech.js) + aviso al profesor (alerts.js → server.mjs → movil.html).
+// Todavía NO hay (PLAN_DE_TRABAJO.md, §0): segunda señal (CLAP; se simula con la tecla A), zona de interés ni k-NN.
+// La lógica va en módulos puros con tests (signs.js, state.js); aquí solo se conecta: los eventos del navegador
+// entran en `machine.update()` y las acciones que devuelve se ejecutan en `act()`.
 
 // Versión fijada (nunca @latest): el .mjs y los .wasm deben ser de la misma versión
 import {
@@ -12,8 +13,9 @@ import {
   DrawingUtils,
 } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.2/vision_bundle.mjs";
 import { SIGNS, createSignRecognizer } from "./signs.js";
-import { speech, initSpeech, speak } from "./speech.js";
+import { speech, initSpeech, speak, stop as stopSpeech } from "./speech.js";
 import { alertTeacher } from "./alerts.js";
+import { createStateMachine, DEFAULTS } from "./state.js";
 
 const MEDIAPIPE_VERSION = "1.2.2"; // la misma que en el import de arriba
 const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`;
@@ -31,6 +33,7 @@ const historyEl = document.querySelector("#history");
 const phoneEl = document.querySelector("#phone");
 const phoneLampEl = document.querySelector("#phoneLamp");
 const signsEl = document.querySelector("#signs");
+const btnCancel = document.querySelector("#btnCancel");
 const signCards = new Map(); // name → <li> de la ficha del signo
 
 let handLandmarker;
@@ -38,15 +41,64 @@ let delegate;
 let drawingUtils;
 let lastVideoTime = -1;
 let voice = null;
-let speaking = false;
+let holding = null; // signo que se está manteniendo (anillo de progreso), antes de reconocerse
+let lastSpoken = true; // si el último "speak" sonó de verdad (para el historial)
 const recognizer = createSignRecognizer();
+const machine = createStateMachine();
 
-// Banda de estado. kind: idle | holding | speaking | warn (los colores del plan, §1).
-// Se llama en cada fotograma: solo toca el DOM si algo cambia.
+// Banda de estado. kind: idle | holding | countdown | waiting | speaking | student | notUnderstood | warn
+// (los colores del plan, §1). Se llama en cada fotograma: solo toca el DOM si algo cambia.
 function setState(kind, label, phrase = "") {
   if (stateEl.dataset.state !== kind) stateEl.dataset.state = kind;
   if (stateLabelEl.textContent !== label) stateLabelEl.textContent = label;
   if (statePhraseEl.textContent !== phrase) statePhraseEl.textContent = phrase;
+}
+
+const phraseOf = (name) => SIGNS.find((s) => s.name === name)?.phrase ?? "";
+
+// Pinta lo que dice state.js (view) en la banda de estado
+function render() {
+  const v = machine.view(performance.now());
+  for (const [name, li] of signCards) li.classList.toggle("active", name === holding);
+  // Barra de la cuenta atrás: se vacía en countdownMs (CSS, sin texto que cambie en cada fotograma)
+  stateEl.style.setProperty("--left", v.state === "countdown" ? v.remainingMs / DEFAULTS.countdownMs : 0);
+  btnCancel.hidden = !["countdown", "waiting", "speaking"].includes(v.state);
+
+  if (v.state === "countdown") setState("countdown", "Voy a decirlo · baja las manos para cancelar", v.phrase);
+  else if (v.state === "waiting") setState("waiting", "Habla un alumno: lo diré cuando termine", v.phrase);
+  else if (v.state === "speaking") setState("speaking", "Diciendo en voz alta", v.phrase);
+  else if (v.state === "notUnderstood") setState("notUnderstood", "No te he entendido: repite el signo");
+  else if (!voice) setState("warn", "No hay voz local en inglés: los signos no se dirán en voz alta");
+  else if (holding) setState("holding", "Mantén el signo…", phraseOf(holding));
+  else if (v.studentSpeaking) setState("student", "Habla un alumno");
+  else setState("idle", "Esperando un signo");
+}
+
+// Un evento entra en la máquina y se ejecutan las acciones que devuelve
+function run(event) {
+  for (const action of machine.update({ t: performance.now(), ...event })) act(action);
+}
+
+function act(action) {
+  switch (action.type) {
+    case "speak":
+      lastSpoken = speak(action.phrase);
+      // Si no puede sonar no llegará ttsEnd: se cierra ya (en una microtarea, fuera de este bucle de acciones)
+      if (!lastSpoken) queueMicrotask(() => run({ type: "ttsEnd" }));
+      break;
+    case "stopSpeech":
+      stopSpeech();
+      break;
+    case "alert":
+      alertTeacher(action.kind, action.text).then(showPhones);
+      break;
+    case "history":
+      addHistory(action.phrase, action.result, action.result === "dicho" && lastSpoken);
+      break;
+    case "watchdog":
+      console.warn("state.js: la voz no avisó del final; vuelvo a reposo", action.phrase);
+      break;
+  }
 }
 
 function renderSigns() {
@@ -105,6 +157,8 @@ function predictWebcam() {
     drawHands(result);
     recognize(result);
   }
+  run({ type: "tick" }); // que venzan la cuenta atrás, la espera y el watchdog aunque no haya fotograma nuevo
+  render();
   requestAnimationFrame(predictWebcam);
 }
 
@@ -122,35 +176,34 @@ function recognize(result) {
     aspect,
   });
   drawProgress(progress);
-  const holding = progress[0]?.name ?? null;
-  for (const [name, li] of signCards) li.classList.toggle("active", name === holding);
-  if (!speaking && voice) {
-    if (holding) setState("holding", "Mantén el signo…", SIGNS.find((s) => s.name === holding).phrase);
-    else setState("idle", "Esperando un signo");
-  }
-  for (const sign of signs) say(sign);
+  holding = progress[0]?.name ?? null;
+  // Bajar las manos durante la cuenta atrás la cancela (fallo 1); state.js tolera parpadeos cortos
+  run({ type: "hands", visible: result.landmarks.length > 0 });
+  for (const { name, phrase } of signs) run({ type: "sign", name, phrase });
 }
 
-// shortcut: dice el signo en cuanto se reconoce, sin cuenta atrás ni cancelación; eso es state.js (Dante)
-async function say({ phrase }) {
-  const spoken = speak(phrase);
-  if (!spoken) setState("warn", "No hay voz local en inglés: no se ha dicho en voz alta", phrase);
-  addHistory(phrase, spoken);
-  const phones = await alertTeacher("hablando", phrase);
-  showPhones(phones);
-}
-
-function addHistory(phrase, spoken) {
+// Historial: lo que oyó la clase y, tachado, lo que no llegó a decirse (cancelado, caducado o sin voz)
+const NOT_SAID = {
+  cancelado: "cancelado",
+  caducado: "no dicho: el alumno no terminó",
+  dicho: "no sonó: no había voz local en inglés",
+};
+function addHistory(phrase, result, spoken) {
   historyEl.querySelector(".empty")?.remove();
   const tr = document.createElement("tr");
   const time = document.createElement("td");
   time.textContent = new Date().toLocaleTimeString("es-ES");
   const said = document.createElement("td");
-  said.lang = "en";
-  said.textContent = phrase;
+  const text = document.createElement(spoken ? "span" : "s");
+  text.lang = "en";
+  text.textContent = phrase;
+  said.append(text);
   if (!spoken) {
     said.className = "muted";
-    said.title = "No se dijo en voz alta: no había voz local en inglés";
+    const why = document.createElement("span");
+    why.className = "why";
+    why.textContent = NOT_SAID[result];
+    said.append(" ", why);
   }
   tr.append(time, said);
   historyEl.prepend(tr);
@@ -185,12 +238,22 @@ function drawProgress(items) {
   }
 }
 
-speech.addEventListener("ttsStart", (e) => {
-  speaking = true;
-  setState("speaking", "Diciendo en voz alta", e.detail.text);
+speech.addEventListener("ttsStart", () => run({ type: "ttsStart" }));
+speech.addEventListener("ttsEnd", () => run({ type: "ttsEnd" }));
+
+// Cancelar a mano: botón de la banda de estado o Esc (la forma normal es bajar las manos)
+btnCancel.addEventListener("click", () => run({ type: "cancel" }));
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") run({ type: "cancel" });
 });
-speech.addEventListener("ttsEnd", () => {
-  speaking = false;
+
+// shortcut: hasta que llegue CLAP (audio-worker.js, Iván), mantener pulsada la tecla A simula que habla un
+// alumno. Sirve para probar la fusión (la voz espera en azul). Quitarlo cuando CLAP mande { type: "student" }.
+document.addEventListener("keydown", (e) => {
+  if (e.key.toLowerCase() === "a" && !e.repeat) run({ type: "student", speaking: true });
+});
+document.addEventListener("keyup", (e) => {
+  if (e.key.toLowerCase() === "a") run({ type: "student", speaking: false });
 });
 
 async function pollPhones() {

@@ -23,6 +23,7 @@
     <section id="state" class="state" data-state="idle" aria-live="polite">
       <p id="stateLabel" class="state-label">Cargando el modelo de manos</p>
       <p id="statePhrase" class="state-phrase" lang="en"></p>
+      <button id="btnCancel" class="secondary state-cancel" hidden>Cancelar (Esc)</button>
     </section>
 
     <main class="desk">
@@ -63,6 +64,8 @@
         <details class="tech">
           <summary>Información técnica</summary>
           <pre id="env"></pre>
+          <p class="note">Provisional, hasta que llegue el sonido (CLAP): mantén pulsada la tecla <kbd>A</kbd> para
+            simular que habla un alumno.</p>
         </details>
       </aside>
     </main>

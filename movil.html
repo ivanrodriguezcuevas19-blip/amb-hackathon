@@ -25,7 +25,11 @@
       #state { font-weight: 600; }
       #state.ok { color: #1e8a4f; }
       #state.ko { color: #c93636; }
+      #label { font-size: 1.6rem; font-weight: 800; min-height: 2.3rem; }
       #last { font-size: 2.4rem; font-weight: 800; min-height: 3.4rem; }
+      #why { font-size: 1rem; color: #55607a; max-width: 30rem; }
+      .secondary { background: transparent; color: #1c2a4a; font-size: 1.1rem; padding: 0.8rem 1.5rem; }
+      [hidden] { display: none !important; }
       @media (prefers-reduced-motion: reduce) { body { transition: none; } }
     </style>
   </head>
@@ -33,21 +37,63 @@
     <h1>Avisos del aula</h1>
     <button id="start">Activar avisos</button>
     <div id="state">Toca «Activar avisos»</div>
-    <div id="last" lang="en" aria-live="assertive"></div>
+    <p id="why" hidden></p>
+    <button id="test" class="secondary" hidden>Probar vibración</button>
+    <div id="label" aria-live="assertive"></div>
+    <div id="last" lang="en"></div>
     <script>
       const stateEl = document.querySelector("#state");
+      const labelEl = document.querySelector("#label");
       const lastEl = document.querySelector("#last");
+      const whyEl = document.querySelector("#why");
+      const testBtn = document.querySelector("#test");
 
       function setState(text, ok) {
         stateEl.textContent = text;
         stateEl.className = ok ? "ok" : "ko";
       }
 
+      // Navegador, para el diagnóstico (no se envía a ningún sitio)
+      function browserName() {
+        const ua = navigator.userAgent;
+        if (/SamsungBrowser/.test(ua)) return "Samsung Internet";
+        if (/Firefox/.test(ua)) return "Firefox";
+        if (/; wv\)/.test(ua)) return "un navegador dentro de otra app (WebView)";
+        if (/iPhone|iPad/.test(ua)) return /CriOS/.test(ua) ? "Chrome de iPhone" : "un navegador de iPhone";
+        if (/EdgA/.test(ua)) return "Edge";
+        if (/Chrome/.test(ua)) return "Chrome";
+        return "un navegador desconocido";
+      }
+
+      // Prueba la vibración y explica por qué falla. Hay que llamarla dentro de un toque: sin él, Chrome
+      // devuelve false. Ojo: true no garantiza que vibre (modo silencio, No molestar o vibración apagada en Ajustes).
+      function checkVibration() {
+        const name = browserName();
+        let why = "";
+        let ok = false;
+        if (/iPhone|iPad/.test(navigator.userAgent)) {
+          // En iOS todos los navegadores (también Chrome) usan el motor de Safari, que no tiene vibración
+          why = "En iPhone ningún navegador puede vibrar, tampoco Chrome. Verás el color y el texto; para vibrar hace falta un Android (el S24).";
+        } else if (!("vibrate" in navigator)) {
+          why = `Estás en ${name}, que no tiene vibración. Abre esta misma dirección en Chrome.`;
+        } else if (navigator.vibrate(200) !== true) {
+          why = `Estás en ${name} y ha bloqueado la vibración. Abre esta dirección directamente en Chrome (no desde otra app).`;
+        } else {
+          ok = true;
+          why = `Estás en ${name}. Si no ha vibrado, quita el modo silencio y No molestar y activa la vibración en Ajustes › Sonidos y vibración.`;
+        }
+        whyEl.textContent = why;
+        whyEl.hidden = false;
+        return ok;
+      }
+
+      testBtn.addEventListener("click", checkVibration);
+
       // El toque cuenta como activación del usuario: sin él, Chrome no deja vibrar
       document.querySelector("#start").addEventListener("click", (e) => {
         e.target.hidden = true;
-        // vibrate devuelve false si el navegador lo bloquea; no existe en iOS
-        const canVibrate = navigator.vibrate?.(50) === true;
+        const canVibrate = checkVibration();
+        testBtn.hidden = false;
         // Solo existe en contexto seguro (https o localhost); por http en la IP del Mac no estará
         navigator.wakeLock?.request("screen").catch(() => {});
 
@@ -55,11 +101,13 @@
         events.onopen = () =>
           canVibrate
             ? setState("Conectado al portátil", true)
-            : setState("Conectado, pero este navegador no deja vibrar: solo verás el color", false);
+            : setState("Conectado, pero sin vibración: solo verás el color", false);
         events.onerror = () => setState("Sin conexión con el portátil: reintentando…", false);
         events.addEventListener("aviso", (msg) => {
-          const { text, color, vibrate } = JSON.parse(msg.data);
+          // label: qué pasa, en español («Diciendo», «No lo he dicho»…); text: la frase en inglés, si la hay
+          const { label, text, color, vibrate } = JSON.parse(msg.data);
           navigator.vibrate?.(vibrate);
+          labelEl.textContent = label || "";
           lastEl.textContent = text || "";
           document.body.style.background = color;
           setTimeout(() => (document.body.style.background = ""), 400);

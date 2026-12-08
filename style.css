@@ -73,8 +73,30 @@ button:disabled { opacity: 0.5; cursor: progress; }
 }
 .state[data-state="idle"] { border-left-color: var(--ink); }
 .state[data-state="holding"] { border-color: var(--amber); background: #fff6e0; }
+/* Cuenta atrás: ámbar pulsante (1 pulso por segundo, lejos del límite de 3 destellos/s) + barra que se vacía */
+.state[data-state="countdown"] { border-color: var(--amber); background: var(--amber); animation: pulse 1s ease-in-out infinite; }
+.state[data-state="waiting"] { border-color: var(--blue); background: var(--blue); color: var(--paper); }
+.state[data-state="student"] { border-color: var(--blue); background: #e6eefb; }
 .state[data-state="speaking"] { border-color: var(--green); background: var(--green); color: var(--paper); }
+.state[data-state="notUnderstood"] { border-color: var(--red); background: var(--red); color: var(--paper); }
 .state[data-state="warn"] { border-color: var(--red); background: #fbe9e9; }
+@keyframes pulse { 50% { background: #f6cf74; } }
+
+.state { position: relative; overflow: hidden; }
+.state::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 0.5rem;
+  width: calc(var(--left, 0) * 100%);
+  background: var(--ink);
+}
+.state-cancel { position: absolute; top: 1rem; right: 1rem; background: var(--paper); }
+.state-cancel[hidden] { display: none; }
+
+.log .why { font-size: 0.85rem; }
+kbd { font: 600 0.85rem var(--font); border: 1px solid var(--ink-soft); border-radius: 0.25rem; padding: 0 0.3rem; }
 
 /* Mesa: cámara + panel */
 .desk {
@@ -167,5 +189,6 @@ button:disabled { opacity: 0.5; cursor: progress; }
 
 @media (prefers-reduced-motion: reduce) {
   .state, .signs li { transition: none; }
+  .state[data-state="countdown"] { animation: none; }
   #flash.on { animation-duration: 800ms; }
 }

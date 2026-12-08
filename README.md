@@ -4,9 +4,9 @@ Hackathon de Inteligencia Ambiental. Un **profesor sordo de inglés** hace un si
 navegador lo reconoce con la cámara y lo dice **en voz alta y en inglés** a su alumnado. A él le avisa por un
 canal que percibe sin mirar ni oír: **vibración en su móvil** y un destello de color en el portátil.
 
-> **Estado: esqueleto.** La cadena funciona de punta a punta, pero los dos signos son provisionales
-> (gestos de la práctica anterior, todavía no son LSE) y faltan la segunda señal (sonido del aula con CLAP),
-> la cuenta atrás y la cancelación.
+> **Estado: esqueleto.** La cadena funciona de punta a punta, con cuenta atrás y cancelación, pero los dos
+> signos son provisionales (gestos de la práctica anterior, todavía no son LSE) y falta la segunda señal
+> (sonido del aula con CLAP; de momento se simula manteniendo pulsada la tecla A).
 
 ## Plan de trabajo
 
@@ -24,16 +24,22 @@ Hace falta Node ≥ 18 (sin `npm install`) y Chrome.
 ```sh
 ./demo.sh          # con el móvil: abre el cortafuegos de macOS para node solo mientras corre
 node server.mjs    # sin móvil: solo el portátil
-node --test tests/ # tests
+node --test tests/*.test.mjs   # tests
 ```
 
 1. En el Mac, abre **http://localhost:8000** y pulsa «Activar cámara».
 2. Para el móvil (Android): activa su punto de acceso, conecta el Mac a él y abre en Chrome del móvil la URL
    «Móvil (mismo hotspot)» que imprime el servidor. Toca «Activar avisos».
 3. Signos provisionales, mantenidos medio segundo: **manos cruzadas en X** dice «Silence, please.» y
-   **T de tiempo muerto** dice «Let's take a break.».
+   **T de tiempo muerto** dice «Let's take a break.». Antes de decirlo hay una cuenta atrás en ámbar:
+   **bajar las manos** (o Esc) lo cancela. Si mantienes pulsada la tecla **A** (un alumno habla), la frase
+   espera en azul y se dice al soltarla.
 
-Si el móvil se queda cargando, mira el §0.2 del plan.
+Si el móvil se queda cargando o dice «sin vibración», mira el §0.2 del plan.
+
+> **iPhone: no vibra con ningún navegador**, tampoco con Chrome. En iOS todos los navegadores usan el motor de
+> Safari, que no permite vibrar desde una web. Un iPhone recibe los avisos solo como color y texto a pantalla
+> completa. Para la vibración hace falta un móvil **Android**.
 
 ## Qué hay en el repositorio
 
@@ -41,7 +47,8 @@ Si el móvil se queda cargando, mira el §0.2 del plan.
 |---|---|
 | `index.html`, `style.css`, `index.js` | La app del portátil: cámara, estado, fichas de signos y registro |
 | `gestures.js`, `signs.js` | Reconocimiento de signos (lógica pura, con tests) |
-| `speech.js` | Voz local en inglés para el alumnado |
+| `state.js` | Máquina de estados: cuenta atrás, cancelación, espera si habla un alumno, watchdog (con tests) |
+| `speech.js`, `audio/` | Voz local en inglés para el alumnado; audios pregrabados de plan B (`node audio/generar.mjs`) |
 | `alerts.js`, `server.mjs`, `movil.html` | Avisos al profesor: destello en el portátil y vibración en el móvil |
 | `demo.sh` | Arranca el servidor con el cortafuegos de macOS abierto solo durante la demo |
 | `tests/` | `node --test tests/` |

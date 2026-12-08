@@ -25,7 +25,7 @@ todo es provisional o mínimo. No es el prototipo del día 9.
 
 Cámara → MediaPipe (21 puntos por mano) → 2 signos **provisionales** mantenidos 0,5 s → voz local en inglés (`en-GB`)
 del sistema → historial con hora + destello verde en el portátil + vibración en el S24.
-Tests: `node --test tests/` (44 tests: los de la P2, `signs.js` y `server.mjs`).
+Tests: `node --test tests/*.test.mjs` (76 tests: los de la P2, `signs.js`, `server.mjs`, `state.js`, `alerts.js` y `speech.js`; en Node ≥ 22 `node --test tests/` falla porque toma la carpeta como un archivo).
 
 ### 0.2 Cómo arrancarlo
 
@@ -47,7 +47,19 @@ Tests: `node --test tests/` (44 tests: los de la P2, `signs.js` y `server.mjs`).
    - ¿El Mac está conectado al hotspot del S24? ¿Se abrió la IP de la interfaz correcta? (El servidor imprime
      la interfaz de cada IP.)
    - No es por usar `http`: una página `http` carga igual; sin `https` solo se pierde el *Wake Lock*.
-5. Por qué no se permite `node` para siempre: la regla vale para **cualquier** programa de `node` en
+5. **Si el móvil dice «sin vibración»**, la página lo explica al tocar «Activar avisos» (y con «Probar vibración»):
+   - **iPhone (cualquier navegador, también Chrome): no puede vibrar.** En iOS todos los navegadores usan el
+     motor de Safari (WebKit), y WebKit no tiene `navigator.vibrate`. No se arregla con ajustes ni cambiando de
+     navegador. Ese iPhone solo recibe el **color a pantalla completa y el texto** del aviso. Para la demo con
+     vibración hace falta un **Android** (el S24 del plan). Comprobado el 8-dic con un iPhone 17 Pro y Chrome.
+   - **Android y la página se abrió desde otra app** (WhatsApp, lector de QR, Gmail…): esa app la abre en su
+     navegador interno, que bloquea la vibración. Copiar la dirección y pegarla en la barra de Chrome.
+   - **Android, Firefox:** abrirla en Chrome o Samsung Internet.
+   - **Android, Chrome, y aun así no vibra:** quitar el modo silencio y No molestar y activar la vibración en
+     Ajustes › Sonidos y vibración (el navegador no puede saberlo: `vibrate()` devuelve `true` igual).
+   - Ojo: el portátil marca el móvil como «Conectado» aunque no pueda vibrar (solo sabe que hay una conexión
+     abierta). Mirar siempre el mensaje del propio móvil.
+6. Por qué no se permite `node` para siempre: la regla vale para **cualquier** programa de `node` en
    **cualquier** red (p. ej. un WiFi público). Si se apaga el Mac en mitad de la demo, la regla se queda hasta
    la próxima vez que se ejecute `./demo.sh`. Ojo: al terminar, el script quita la regla de `node` aunque ya
    la tuvieras de antes.
@@ -77,32 +89,42 @@ de dos manos, y el k-NN (§3.1, opción B) está pensado para signos estáticos 
 
 | Archivo | Dueño | Estado | Qué falta |
 |---|---|---|---|
-| `index.html`, `style.css`, `index.js` | Iván (integración) | Esqueleto | Conectar `state.js` y CLAP; zona de interés (§3.4); «no veo tu mano» (fallo 8) |
+| `index.html`, `style.css`, `index.js` | Iván (integración) | Esqueleto con `state.js` conectado (Dante): cuenta atrás, cancelación, espera en azul, historial con lo cancelado | Conectar CLAP (mandar `{ type: "student", speaking }` a `run()` y quitar la tecla A); zona de interés (§3.4); «no veo tu mano» (fallo 8) |
 | `gestures.js` | Iván | Copiado de la P2 **sin cambios** (sus tests pasan) | Quitar los gestos del mando (puño, deslizar, volumen) cuando llegue el k-NN |
 | `signs.js` | Iván (vocabulario: Keneth) | Provisional (§0.3) | k-NN (§3.1) y vocabulario final |
-| `speech.js` | Dante | Mínimo | *Watchdog* si `onend` no llega, cancelar, audios pregrabados (plan B), elegir la voz preferida (hoy coge la primera `en-GB` local, o cualquier inglesa local; cambiar `VOICE_LANG` si se prefiere `en-US`) |
-| `alerts.js` | Dante | Solo los avisos «hablando» y «prueba» | Ámbar (cuenta atrás), azul (habla un alumno), rojo (no entendido); patrones de vibración que se distingan sin mirar |
-| `movil.html` | Dante | Funciona: vibra y cambia de color | Lo que haga falta para los nuevos avisos (el patrón ya llega en el mensaje) |
+| `speech.js` | Dante | Hecho, con tests: voz local preferida (Daniel; nunca las voces de efectos de macOS), `stop()`, watchdog y plan B con audios pregrabados (`?voz=audio` lo fuerza) | Probar en el portátil de la feria qué voz elige |
+| `audio/` | Dante | Audios del plan B (`.wav` con la voz Daniel) + `manifest.json` | Regenerarlos con `node audio/generar.mjs` (macOS) cuando cambie el vocabulario |
+| `alerts.js` | Dante | Hecho, con tests: un aviso por cada tipo de `state.js` (color, palabra y ritmo de vibración propio) | Comprobar en el S24 que los ritmos se distinguen en el bolsillo |
+| `movil.html` | Dante | Funciona: vibra, cambia de color y enseña la palabra del aviso y la frase | — |
 | `server.mjs` | Iván | Funciona, con tests | Nada, salvo que cambie el contrato (§0.5) |
-| `state.js` | Dante | **No existe** | Máquina de estados de §4 (cuenta atrás, cancelación, espera si habla un alumno), pura y con tests |
+| `state.js` | Dante | Hecho, con tests, y conectado en `index.js` | Signo «corrección» (deshacer) el día 11 |
 | `audio-worker.js` | Iván | **No existe** | CLAP en un Web Worker (§2, §3.5) |
-| `tests/` | Keneth | `gestures` (P2), `signs`, `server` | Tests de `state.js`, matriz de confusión, prueba dejando fuera a una persona |
+| `tests/` | Keneth | `gestures` (P2), `signs`, `server`, `state`, `alerts`, `speech` | Tests de `state.js`, matriz de confusión, prueba dejando fuera a una persona |
 
 ### 0.5 Contratos entre módulos (no romperlos sin avisar y actualizar aquí)
 
 - `signs.js`: `SIGNS` (la interfaz pinta una ficha por signo con `phrase` y `gesture`);
   `createSignRecognizer().update({ right, left, t, aspect })` →
   `{ signs: [{ name, phrase, latencyMs }], progress: [{ hand, progress, name }] }`.
-- `speech.js`: `initSpeech()` → voz o `null`; `speak(text)` → `true` si habla. `speech` (un `EventTarget`)
-  emite `ttsStart` y `ttsEnd` con `detail.text`: con ellos `state.js` ignorará el micro (fallo 3).
-- `alerts.js`: `ALERTS = { tipo: { color, vibrate } }`; `alertTeacher(tipo, texto)` → nº de móviles que
-  lo recibieron, o `null` si no hay servidor.
+- `speech.js`: `initSpeech()` → voz (`{ name, lang, prerecorded? }`) o `null`; `speak(text)` → `true` si va a sonar;
+  `stop()` la corta. `speech` (un `EventTarget`) emite `ttsStart` y `ttsEnd` con `detail.text`; `ttsEnd` sale
+  siempre una vez por cada `ttsStart` (`detail.reason`: `end | stopped | error | watchdog`). Con ellos `state.js`
+  ignora el micro (fallo 3).
+- `state.js`: `createStateMachine(opciones)` → `{ update(evento) → acciones[], view(t) }`. Eventos:
+  `tick`, `sign {name, phrase}`, `lowConfidence`, `hands {visible}`, `student {speaking}`, `cancel`, `ttsStart`,
+  `ttsEnd`, todos con `t` en ms. Acciones: `speak {phrase}`, `stopSpeech`, `alert {kind, text}`,
+  `history {phrase, result}`, `watchdog`. `view(t)` → `{ state, phrase, remainingMs, studentSpeaking, micIgnored }`
+  con `state` ∈ `idle | countdown | waiting | speaking | notUnderstood`. `ALERT_KINDS` lista los avisos que emite.
+- `alerts.js`: `ALERTS = { tipo: { label, color, vibrate } }` con un tipo por cada `ALERT_KINDS` de `state.js` más
+  `prueba`; `alertTeacher(tipo, texto)` → nº de móviles que lo recibieron, o `null` si no hay servidor. Un tipo
+  desconocido lanza un error. Al móvil le llega `{ kind, text, label, color, vibrate }`.
 - `server.mjs`: `POST /aviso` (JSON, solo desde el propio Mac) se reenvía tal cual a `GET /eventos`
   (Server-Sent Events, evento `aviso`); `GET /estado` → `{ moviles }`.
 
 ### 0.6 Atajos del esqueleto (deuda conocida)
 
-- `index.js` dice el signo en cuanto se reconoce: **no hay cuenta atrás ni cancelación** (es `state.js`).
+- Sin CLAP, «habla un alumno» se simula **manteniendo pulsada la tecla A** (`shortcut:` en `index.js`).
+- Aún no llega ningún evento `lowConfidence` a `state.js`: lo mandará el k-NN cuando dude.
 - `GestureController` (P2) sigue evaluando los gestos del mando: si salta uno (p. ej. puño 0,7 s), su
   *cooldown* de 0,8 s bloquea los signos durante ese tiempo.
 - Sin CLAP (segunda señal), sin zona de interés y sin «no veo tu mano».
@@ -147,7 +169,7 @@ de dos manos, y el k-NN (§3.1, opción B) está pensado para signos estáticos 
 | Captura de audio | Web Audio API (`AudioContext({ sampleRate: 48000 })` + AudioWorklet con un búfer circular de ~2 s); `getUserMedia` con `autoGainControl: false` y `noiseSuppression: false` | — | CLAP espera audio mono a 48 kHz en `Float32Array`. El AudioWorklet entrega bloques de 128 muestras y el AGC deforma los umbrales. |
 | Rendimiento | Web Worker para CLAP; `device: 'webgpu'` con *fallback* a `'wasm'`; **como mucho 1 inferencia en vuelo** (si llega otra ventana mientras infiere, se descarta), una cada 1–1,5 s | — | Para que CLAP no congele MediaPipe ni acumule una cola en el worker. Hay que medirlo juntos en el portátil de la feria **antes del día 9**. |
 | Voz (salida) | Web Speech API `speechSynthesis`, voz en inglés (`en-GB`) con `localService === true` (p. ej. Daniel en macOS), elegida tras el evento `voiceschanged` | — | Coste cero y latencia mínima. **Plan B: 5–6 audios pregrabados** en el repositorio (uno por signo + «Sorry, let me correct that.»): <500 KB, offline y siempre igual. Descartado un TTS de transformers.js (`mms-tts-eng`): pesa ≈200 MB más, encima de CLAP. |
-| Aviso al profesor | `navigator.vibrate` en el S24 + destello en el portátil. `server.mjs`: Node sin dependencias en el Mac; la app le manda el aviso con `fetch` a `localhost` y el móvil lo recibe por Server-Sent Events (`EventSource`) en `http://IP-del-Mac:8000/movil.html` | Node ≥ 18 | El canal que percibe una persona sorda sin mirar. Va por el hotspot del S24: no necesita internet ni el WiFi de la universidad (que suele aislar a los dispositivos entre sí), y el aviso no sale de nuestros dispositivos. `vibrate` no funciona en iOS. |
+| Aviso al profesor | `navigator.vibrate` en el S24 + destello en el portátil. `server.mjs`: Node sin dependencias en el Mac; la app le manda el aviso con `fetch` a `localhost` y el móvil lo recibe por Server-Sent Events (`EventSource`) en `http://IP-del-Mac:8000/movil.html` | Node ≥ 18 | El canal que percibe una persona sorda sin mirar. Va por el hotspot del S24: no necesita internet ni el WiFi de la universidad (que suele aislar a los dispositivos entre sí), y el aviso no sale de nuestros dispositivos. `vibrate` **no funciona en iPhone con ningún navegador** (todos usan WebKit, que no lo tiene; comprobado con Chrome en un iPhone 17 Pro): ahí solo llegan color y texto (§0.2, fallo 11). |
 | Tests | `node --test` con manos sintéticas | — | Reutilizamos `tests/hands.mjs` de la P2. |
 | Opcional (avanzado) | Whisper `onnx-community/whisper-base` (transformers.js), `language: 'spanish'` | 4.3.2 | Subtítulos de lo que pregunta un alumno, para el profesor. Solo si sobra tiempo: pesa y es lento. |
 
@@ -289,6 +311,7 @@ Hoy es el jueves 3 de diciembre.
 | 7 | No hay voz local en inglés | Fallo técnico | Se usan los audios pregrabados y se avisa al cargar |
 | 8 | Poca luz o mano fuera del encuadre | Falso negativo | El estado dice «no veo tu mano» |
 | 10 | El móvil se desconecta o se le apaga la pantalla | Fallo técnico | El portátil indica «móvil desconectado» (el servidor sabe si hay un `EventSource` abierto) y los avisos siguen por el destello |
+| 11 | El móvil del profesor es un iPhone | Canal no disponible | iOS no permite vibrar desde la web (ningún navegador). `movil.html` lo detecta y lo dice; el aviso llega solo por color y texto en el móvil y destello en el portátil. Para vibrar, Android. Trabajo futuro: una app nativa o un reloj |
 
 **Comprobación de que la respuesta llega a la persona** (para la entrega): (a) a qué distancia y en qué ángulo el
 profesor percibe el destello desde la pizarra; (b) que el historial muestra exactamente lo que se dijo; (c) que
