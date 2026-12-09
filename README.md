@@ -51,6 +51,7 @@ Si el móvil se queda cargando o dice «sin vibración», mira el §0.2 del plan
 | `speech.js`, `audio/` | Voz local en inglés para el alumnado; audios pregrabados de plan B (`node audio/generar.mjs`) |
 | `alerts.js`, `server.mjs`, `movil.html` | Avisos al profesor: destello en el portátil y vibración en el móvil |
 | `demo.sh` | Arranca el servidor con el cortafuegos de macOS abierto solo durante la demo |
+| `grabador.html`, `grabador.js`, `muestras.js` | Grabador de muestras para el k-NN (solo puntos de las manos) y matriz de confusión dejando fuera a una persona (`http://localhost:8000/grabador.html`; por terminal, `node tools/matriz.mjs muestras-*.json`) |
 | `tests/` | `node --test tests/` |
 
 Privacidad: el vídeo y el audio se procesan en el navegador y no salen del portátil. Los modelos se
