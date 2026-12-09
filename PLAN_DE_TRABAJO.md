@@ -25,7 +25,7 @@ todo es provisional o mínimo. No es el prototipo del día 9.
 
 Cámara → MediaPipe (21 puntos por mano) → 2 signos **provisionales** mantenidos 0,5 s → voz local en inglés (`en-GB`)
 del sistema → historial con hora + destello verde en el portátil + vibración en el S24.
-Tests: `node --test tests/*.test.mjs` (76 tests: los de la P2, `signs.js`, `server.mjs`, `state.js`, `alerts.js` y `speech.js`; en Node ≥ 22 `node --test tests/` falla porque toma la carpeta como un archivo).
+Tests: `node --test tests/*.test.mjs` (89 tests: los de la P2, `signs.js`, `server.mjs`, `state.js`, `alerts.js`, `speech.js` y `muestras.js`; en Node ≥ 22 `node --test tests/` falla porque toma la carpeta como un archivo).
 
 ### 0.2 Cómo arrancarlo
 
@@ -99,7 +99,10 @@ de dos manos, y el k-NN (§3.1, opción B) está pensado para signos estáticos 
 | `server.mjs` | Iván | Funciona, con tests | Nada, salvo que cambie el contrato (§0.5) |
 | `state.js` | Dante | Hecho, con tests, y conectado en `index.js` | Signo «corrección» (deshacer) el día 11 |
 | `audio-worker.js` | Iván | **No existe** | CLAP en un Web Worker (§2, §3.5) |
-| `tests/` | Keneth | `gestures` (P2), `signs`, `server`, `state`, `alerts`, `speech` | Tests de `state.js`, matriz de confusión, prueba dejando fuera a una persona |
+| `muestras.js` | Keneth | Hecho, con tests: características (21 puntos con origen en la muñeca, escalados por `handSize`, la izquierda espejada, + posición de una mano respecto a la otra), k-NN, validación dejando fuera a una persona y matriz en Markdown | Que Iván use `features()` y `createKnn()` en `signs.js` o diga qué cambiar |
+| `grabador.html`, `grabador.js`, `grabador.css` | Keneth | Hecho: tomas de 3 s (~10 muestras/s, solo puntos), recuento por persona y signo, juntar los JSON de los tres, deshacer, k-NN en vivo y matriz en la página | Grabar los signos definitivos y «nada» con los tres |
+| `tools/matriz.mjs` | Keneth | Hecho: `node tools/matriz.mjs muestras-*.json` saca la matriz en Markdown para `FALLOS.md` | — |
+| `tests/` | Keneth | `gestures` (P2), `signs`, `server`, `state`, `alerts`, `speech`, `muestras` | La matriz con muestras reales de los tres |
 
 ### 0.5 Contratos entre módulos (no romperlos sin avisar y actualizar aquí)
 

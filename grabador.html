@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Grabador de muestras</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;800&display=swap"
+    />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="grabador.css" />
+  </head>
+  <body>
+    <header class="top">
+      <h1>Grabador de muestras</h1>
+      <p class="draft">Solo se guardan los puntos de las manos, nunca la imagen</p>
+    </header>
+
+    <section id="state" class="state" data-state="idle" aria-live="polite">
+      <p id="stateLabel" class="state-label">Cargando el modelo de manos</p>
+      <p id="statePhrase" class="state-phrase"></p>
+    </section>
+
+    <main class="desk">
+      <section class="camera" aria-label="Cámara">
+        <video id="webcam" autoplay playsinline muted></video>
+        <canvas id="overlay"></canvas>
+        <div class="camera-empty" id="cameraEmpty">
+          <p>La cámara está apagada.</p>
+          <button id="btnCamera" class="primary" disabled>Activar cámara</button>
+        </div>
+      </section>
+
+      <aside class="side">
+        <section>
+          <h2>Grabar</h2>
+          <div class="rec-form">
+            <label>Persona <input id="person" type="text" placeholder="por ejemplo, keneth" autocomplete="off" /></label>
+            <label>Signo
+              <input id="sign" type="text" list="signList" placeholder="elige o escribe" autocomplete="off" />
+              <datalist id="signList"></datalist>
+            </label>
+            <button id="btnRecord" class="primary" disabled>Grabar 3 s (G)</button>
+          </div>
+          <p class="note">
+            Graba cada signo varias veces, cambiando un poco la distancia y el ángulo. Para «nada», gesticula
+            como al explicar, ráscate la cara o baja las manos: es lo que el sistema no debe tomar por un signo.
+          </p>
+          <p id="live" class="note live"></p>
+        </section>
+
+        <section>
+          <h2>Muestras</h2>
+          <table class="log counts">
+            <thead id="countsHead"></thead>
+            <tbody id="counts"><tr class="empty"><td>Todavía no hay muestras.</td></tr></tbody>
+          </table>
+          <div class="rec-actions">
+            <button id="btnDownload" class="secondary">Descargar JSON</button>
+            <label class="secondary file-button">Cargar JSON
+              <input id="fileInput" type="file" accept=".json,application/json" multiple hidden />
+            </label>
+            <button id="btnUndo" class="secondary">Deshacer la última toma</button>
+            <button id="btnClear" class="secondary">Borrar todo</button>
+          </div>
+        </section>
+
+        <section>
+          <h2>Matriz de confusión</h2>
+          <p class="note">Se entrena con todas las personas menos una y se prueba con ella, por turnos.</p>
+          <div class="rec-actions">
+            <button id="btnEvaluate" class="secondary">Calcular</button>
+            <button id="btnCopy" class="secondary" hidden>Copiar en Markdown</button>
+          </div>
+          <div id="evaluation"></div>
+        </section>
+      </aside>
+    </main>
+
+    <script type="module" src="grabador.js"></script>
+  </body>
+</html>
