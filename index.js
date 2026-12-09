@@ -2,7 +2,8 @@
 //
 // Cámara → signo (signs.js) → máquina de estados (state.js: cuenta atrás, cancelación, espera si habla un
 // alumno) → voz (speech.js) + aviso al profesor (alerts.js → server.mjs → movil.html).
-// Todavía NO hay (PLAN_DE_TRABAJO.md, §0): segunda señal (CLAP; se simula con la tecla A), zona de interés ni k-NN.
+// Segunda señal provisional: volumen del micro (volumen.js) → «habla un alumno»; CLAP la sustituirá.
+// Todavía NO hay (PLAN_DE_TRABAJO.md, §0): CLAP, zona de interés ni k-NN.
 // La lógica va en módulos puros con tests (signs.js, state.js); aquí solo se conecta: los eventos del navegador
 // entran en `machine.update()` y las acciones que devuelve se ejecutan en `act()`.
 
@@ -16,6 +17,7 @@ import { SIGNS, createSignRecognizer } from "./signs.js";
 import { speech, initSpeech, speak, stop as stopSpeech } from "./speech.js";
 import { alertTeacher } from "./alerts.js";
 import { createStateMachine, DEFAULTS } from "./state.js";
+import { createVolumeGate, rms, DEFAULT_THRESHOLD } from "./volumen.js";
 
 const MEDIAPIPE_VERSION = "1.2.2"; // la misma que en el import de arriba
 const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`;
@@ -45,6 +47,14 @@ let holding = null; // signo que se está manteniendo (anillo de progreso), ante
 let lastSpoken = true; // si el último "speak" sonó de verdad (para el historial)
 const recognizer = createSignRecognizer();
 const machine = createStateMachine();
+
+// Micro (segunda señal). ?umbral=0.05 en la URL cambia el umbral de volumen sin tocar el código.
+const gate = createVolumeGate({ threshold: Number(new URLSearchParams(location.search).get("umbral")) || DEFAULT_THRESHOLD });
+const micLevelEl = document.querySelector("#micLevel");
+let analyser = null;
+let micBuffer = null;
+let keyA = false; // respaldo: la tecla A sigue simulando que habla un alumno
+let lastLevelShown = 0;
 
 // Banda de estado. kind: idle | holding | countdown | waiting | speaking | student | notUnderstood | warn
 // (los colores del plan, §1). Se llama en cada fotograma: solo toca el DOM si algo cambia.
@@ -157,9 +167,45 @@ function predictWebcam() {
     drawHands(result);
     recognize(result);
   }
+  listen();
   run({ type: "tick" }); // que venzan la cuenta atrás, la espera y el watchdog aunque no haya fotograma nuevo
   render();
   requestAnimationFrame(predictWebcam);
+}
+
+// Volumen del micro → evento "student" de state.js
+function listen() {
+  const t = performance.now();
+  const view = machine.view(t);
+  let loud = false;
+  if (analyser) {
+    analyser.getFloatTimeDomainData(micBuffer);
+    const level = rms(micBuffer);
+    // Mientras suena nuestra voz (y micGuardMs después) se descarta lo oído: si no, la cola de la frase
+    // encendería la puerta y avisaría de un alumno al acabar cada frase (fallo 3)
+    if (view.micIgnored) gate.reset();
+    else loud = gate.update(level, t);
+    if (t - lastLevelShown > 250) {
+      lastLevelShown = t;
+      micLevelEl.textContent = `Micro: nivel ${level.toFixed(3)} · umbral ${gate.threshold} (cámbialo con ?umbral=… en la URL) · ${
+        view.micIgnored ? "ignorado: habla la voz" : loud ? "SONIDO" : "silencio"
+      }`;
+    }
+  }
+  const speaking = loud || keyA;
+  // Se reenvía mientras no cuadre con state.js, que descarta el micro mientras habla la voz
+  if (speaking !== view.studentSpeaking) run({ type: "student", speaking });
+}
+
+async function startMic(audioCtx) {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    // Sin AGC ni supresión de ruido: deforman el volumen y el umbral dejaría de valer (plan §2)
+    audio: { autoGainControl: false, noiseSuppression: false, echoCancellation: false },
+  });
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 2048; // ~43 ms de audio por lectura
+  micBuffer = new Float32Array(analyser.fftSize);
+  audioCtx.createMediaStreamSource(stream).connect(analyser);
 }
 
 function findHand(result, name) {
@@ -247,13 +293,13 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") run({ type: "cancel" });
 });
 
-// shortcut: hasta que llegue CLAP (audio-worker.js, Iván), mantener pulsada la tecla A simula que habla un
-// alumno. Sirve para probar la fusión (la voz espera en azul). Quitarlo cuando CLAP mande { type: "student" }.
+// Respaldo si el micro falla o el aula es muy ruidosa: mantener pulsada la tecla A simula que habla un alumno
+// (listen() lo junta con el volumen del micro).
 document.addEventListener("keydown", (e) => {
-  if (e.key.toLowerCase() === "a" && !e.repeat) run({ type: "student", speaking: true });
+  if (e.key.toLowerCase() === "a" && !e.repeat) keyA = true;
 });
 document.addEventListener("keyup", (e) => {
-  if (e.key.toLowerCase() === "a") run({ type: "student", speaking: false });
+  if (e.key.toLowerCase() === "a") keyA = false;
 });
 
 async function pollPhones() {
@@ -285,12 +331,18 @@ async function app() {
   btnCamera.disabled = false;
   btnCamera.addEventListener("click", async () => {
     btnCamera.disabled = true;
+    const audioCtx = new AudioContext(); // antes de cualquier await: Chrome solo arranca el audio dentro del clic
     try {
       await startCamera();
       document.querySelector("#cameraEmpty").hidden = true;
       if (voice) setState("idle", "Esperando un signo");
       requestAnimationFrame(predictWebcam);
+      startMic(audioCtx).catch((error) => {
+        console.error(error);
+        micLevelEl.textContent = `No se pudo activar el micro (${error.message}): usa la tecla A para simular a un alumno`;
+      });
     } catch (error) {
+      audioCtx.close();
       console.error(error);
       setState("warn", `No se pudo activar la cámara: ${error.message}`);
       btnCamera.disabled = false;

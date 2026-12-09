@@ -25,7 +25,7 @@ todo es provisional o mínimo. No es el prototipo del día 9.
 
 Cámara → MediaPipe (21 puntos por mano) → 2 signos **provisionales** mantenidos 0,5 s → voz local en inglés (`en-GB`)
 del sistema → historial con hora + destello verde en el portátil + vibración en el S24.
-Tests: `node --test tests/*.test.mjs` (89 tests: los de la P2, `signs.js`, `server.mjs`, `state.js`, `alerts.js`, `speech.js` y `muestras.js`; en Node ≥ 22 `node --test tests/` falla porque toma la carpeta como un archivo).
+Tests: `node --test tests/*.test.mjs` (94 tests: los de la P2, `signs.js`, `server.mjs`, `state.js`, `alerts.js`, `speech.js`, `muestras.js` y `volumen.js`; en Node ≥ 22 `node --test tests/` falla porque toma la carpeta como un archivo).
 
 ### 0.2 Cómo arrancarlo
 
@@ -89,7 +89,7 @@ de dos manos, y el k-NN (§3.1, opción B) está pensado para signos estáticos 
 
 | Archivo | Dueño | Estado | Qué falta |
 |---|---|---|---|
-| `index.html`, `style.css`, `index.js` | Iván (integración) | Esqueleto con `state.js` conectado (Dante): cuenta atrás, cancelación, espera en azul, historial con lo cancelado | Conectar CLAP (mandar `{ type: "student", speaking }` a `run()` y quitar la tecla A); zona de interés (§3.4); «no veo tu mano» (fallo 8) |
+| `index.html`, `style.css`, `index.js` | Iván (integración) | Esqueleto con `state.js` conectado (Dante): cuenta atrás, cancelación, espera en azul, historial con lo cancelado; micro conectado con `volumen.js` (la tecla A queda de respaldo) | Cambiar la puerta de volumen por CLAP (mismo evento `{ type: "student", speaking }`); zona de interés (§3.4); «no veo tu mano» (fallo 8) |
 | `gestures.js` | Iván | Copiado de la P2 **sin cambios** (sus tests pasan) | Quitar los gestos del mando (puño, deslizar, volumen) cuando llegue el k-NN |
 | `signs.js` | Iván (vocabulario: Keneth) | Provisional (§0.3) | k-NN (§3.1) y vocabulario final |
 | `speech.js` | Dante | Hecho, con tests: voz local preferida (Daniel; nunca las voces de efectos de macOS), `stop()`, watchdog y plan B con audios pregrabados (`?voz=audio` lo fuerza) | Probar en el portátil de la feria qué voz elige |
@@ -126,11 +126,12 @@ de dos manos, y el k-NN (§3.1, opción B) está pensado para signos estáticos 
 
 ### 0.6 Atajos del esqueleto (deuda conocida)
 
-- Sin CLAP, «habla un alumno» se simula **manteniendo pulsada la tecla A** (`shortcut:` en `index.js`).
+- Sin CLAP, «habla un alumno» es **el volumen del micro** por encima de un umbral (`volumen.js`, `?umbral=` en la URL):
+  no distingue la voz de una silla o del proyector. La tecla A sigue simulándolo como respaldo.
 - Aún no llega ningún evento `lowConfidence` a `state.js`: lo mandará el k-NN cuando dude.
 - `GestureController` (P2) sigue evaluando los gestos del mando: si salta uno (p. ej. puño 0,7 s), su
   *cooldown* de 0,8 s bloquea los signos durante ese tiempo.
-- Sin CLAP (segunda señal), sin zona de interés y sin «no veo tu mano».
+- Sin CLAP (la segunda señal es solo volumen), sin zona de interés y sin «no veo tu mano».
 - `grep -rn "shortcut:" *.js` lista los atajos marcados en el código.
 
 ### 0.7 Reglas para trabajar (personas y agentes de IA)

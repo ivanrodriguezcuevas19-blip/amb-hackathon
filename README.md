@@ -5,8 +5,8 @@ navegador lo reconoce con la cámara y lo dice **en voz alta y en inglés** a su
 canal que percibe sin mirar ni oír: **vibración en su móvil** y un destello de color en el portátil.
 
 > **Estado: esqueleto.** La cadena funciona de punta a punta, con cuenta atrás y cancelación, pero los dos
-> signos son provisionales (gestos de la práctica anterior, todavía no son LSE) y falta la segunda señal
-> (sonido del aula con CLAP; de momento se simula manteniendo pulsada la tecla A).
+> signos son provisionales (gestos de la práctica anterior, todavía no son LSE). La segunda señal (sonido del aula)
+> es de momento el **volumen del micro**; falta CLAP para distinguir la voz del ruido.
 
 ## Plan de trabajo
 
@@ -32,8 +32,9 @@ node --test tests/*.test.mjs   # tests
    «Móvil (mismo hotspot)» que imprime el servidor. Toca «Activar avisos».
 3. Signos provisionales, mantenidos medio segundo: **manos cruzadas en X** dice «Silence, please.» y
    **T de tiempo muerto** dice «Let's take a break.». Antes de decirlo hay una cuenta atrás en ámbar:
-   **bajar las manos** (o Esc) lo cancela. Si mantienes pulsada la tecla **A** (un alumno habla), la frase
-   espera en azul y se dice al soltarla.
+   **bajar las manos** (o Esc) lo cancela. Si alguien habla en el aula (o mantienes pulsada la tecla **A**), la
+   frase espera en azul y se dice cuando calla. El umbral de volumen se ajusta con `?umbral=0.05` en la URL,
+   mirando el nivel del micro en «Información técnica».
 
 Si el móvil se queda cargando o dice «sin vibración», mira el §0.2 del plan.
 
@@ -47,6 +48,7 @@ Si el móvil se queda cargando o dice «sin vibración», mira el §0.2 del plan
 |---|---|
 | `index.html`, `style.css`, `index.js` | La app del portátil: cámara, estado, fichas de signos y registro |
 | `gestures.js`, `signs.js` | Reconocimiento de signos (lógica pura, con tests) |
+| `volumen.js` | Segunda señal provisional: volumen del micro con histéresis → «habla un alumno» (con tests) |
 | `state.js` | Máquina de estados: cuenta atrás, cancelación, espera si habla un alumno, watchdog (con tests) |
 | `speech.js`, `audio/` | Voz local en inglés para el alumnado; audios pregrabados de plan B (`node audio/generar.mjs`) |
 | `alerts.js`, `server.mjs`, `movil.html` | Avisos al profesor: destello en el portátil y vibración en el móvil |
