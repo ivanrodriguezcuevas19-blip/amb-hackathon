@@ -53,8 +53,8 @@ node --test tests/*.test.mjs   # tests
    - **Teclas 1–6**: simulan el signo de esa ficha, también sin cámara o sin internet. **Esc** cancela.
    - **«Defensas: on/off»**: sin defensas, cualquier gesto de paso dispara un signo (el problema de Midas).
 
-Las ilustraciones de los signos son de british-sign.co.uk y **no están en el repositorio** (no tenemos permiso para
-redistribuirlas): cópialas a mano en `signos/`. Sin ellas la app funciona igual.
+Las ilustraciones de los signos (`signos/`) son de british-sign.co.uk y los derechos son de sus autores. Sin ellas la
+app funciona igual.
 
 Si el móvil se queda cargando o dice «sin vibración», mira el §0.2 del plan.
 
