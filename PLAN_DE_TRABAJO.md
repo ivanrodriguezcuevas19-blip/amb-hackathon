@@ -163,6 +163,22 @@ umbrales, en las constantes `WAVE`, `THUMB_UP` y `LITTLE_UP` de `gestures.js`.
 
 Lo más reciente, arriba. Rama `integracion/signos-bsl-y-demo` (sin fusionar con `main`).
 
+- **Pendiente · Bloque 3, interfaz de la demo (sin empezar).** Archivos: `index.html`, `index.js`, `style.css` y `signs.js`.
+  `state.js` no se toca.
+  - *Fichas:* imagen (si falta el archivo, la ficha se ve sin ella), gesto, frase, «BSL» o «gesto propio» y número de
+    tecla. Barra de «manteniendo» dentro y ficha resaltada al reconocerse, con la **latencia y sin %**: con reglas no hay
+    una confianza real; cuando haya k-NN, saldrá de sus votos. Crédito «Ilustraciones: british-sign.co.uk».
+  - *Defensas on/off:* `createSignRecognizer()` expone `setDefenses()` y alterna `VERSIONS.final` y `VERSIONS.sinDefensas`.
+    La cuenta atrás de `state.js` sigue activa en los dos casos.
+  - *Tecla P, modo proyector:* pantalla completa de toda la página (si no, se pierde el destello). En Chrome, Esc sale de
+    pantalla completa en vez de cancelar: ahí se cancela bajando las manos.
+  - *Teclas 1–9:* el signo n.º N entra por `state.js`. Con la cámara encendida y sin manos se cancelaría a los 0,2 s, así
+    que en un signo simulado bajar las manos solo cuenta si antes se vio una. El bucle tiene que arrancar sin cámara.
+    Ignorar las teclas con Cmd/Ctrl (Cmd+P, Cmd+1).
+  - *Textos:* quitar «Esqueleto… LSE» de la cabecera y «Mantén el signo medio segundo» (HELLO se mueve y GOOD son 0,7 s).
+  - *Por decidir:* (a) si el subtítulo enseña solo lo ya dicho o también la cuenta atrás; (b) si las teclas deben
+    funcionar sin internet (hoy, si no carga MediaPipe del CDN, no arranca `index.js`).
+  - *Al cerrar:* tests, carga en Chrome sin errores y revisión crítica del diff completo de la rama.
 - **14-dic · Bloque 2, umbral de ruido.** Panel «Ruido del aula»: nivel del micro en directo (azul = habla un alumno),
   umbral con control deslizante logarítmico (0,005–0,2) y «Calibrar silencio (3 s)» (percentil 95 × 1,5). El umbral se
   recuerda en el navegador; `?umbral=` manda sobre él. `setThreshold()` en `volumen.js`. Comprobado en Chrome con un
