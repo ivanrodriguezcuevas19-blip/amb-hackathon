@@ -79,3 +79,6 @@ export function makeHand({
 export const OPEN = { fingers: {}, thumb: "ext" };
 export const FIST = { fingers: { index: "fold", middle: "fold", ring: "fold", pinky: "fold" }, thumb: "fold" };
 export const POINT = { fingers: { index: "ext", middle: "fold", ring: "fold", pinky: "fold" }, thumb: "fold" };
+// Para el pulgar o el meñique hacia arriba, girar con tilt (derecha −π/2, izquierda +π/2 deja el pulgar arriba)
+export const THUMB = { fingers: FIST.fingers, thumb: "ext" };
+export const LITTLE = { fingers: { index: "fold", middle: "fold", ring: "fold", pinky: "ext" }, thumb: "fold" };

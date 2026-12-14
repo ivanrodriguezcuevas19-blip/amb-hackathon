@@ -1,4 +1,8 @@
 {
+  "Good morning, everyone!": "good-morning-everyone.wav",
+  "Well done!": "well-done.wav",
+  "Not quite, try again.": "not-quite-try-again.wav",
+  "Time's up, pens down.": "times-up-pens-down.wav",
   "Silence, please.": "silence-please.wav",
   "Let's take a break.": "lets-take-a-break.wav",
   "Sorry, let me correct that.": "sorry-let-me-correct-that.wav"

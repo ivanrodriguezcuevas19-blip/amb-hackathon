@@ -1,8 +1,11 @@
 // Tests de gestures.js:  node --test tests/
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GestureController, HandShape, Hysteresis, VERSIONS, palmFacing, fingerRatio, FINGERS, isTimeOut, isCrossed } from "../gestures.js";
-import { makeHand, OPEN, FIST, POINT } from "./hands.mjs";
+import {
+  GestureController, HandShape, Hysteresis, Track, VERSIONS, palmFacing, fingerRatio, FINGERS,
+  isTimeOut, isCrossed, isWavePose, waveMotion, isThumbUp, isGood, isFinish, isBad, assignHands,
+} from "../gestures.js";
+import { makeHand, OPEN, FIST, POINT, THUMB, LITTLE } from "./hands.mjs";
 
 const FPS = 30;
 const DT = 1000 / FPS;
@@ -69,132 +72,27 @@ test("histéresis: un valor que oscila cerca del umbral no hace parpadear el est
   assert.ok(changes >= 4); // sin histéresis cambia en casi cada fotograma
 });
 
-// --- Activación ------------------------------------------------------------------
-const palmStill = (n) => repeat(n, { right: right(OPEN) });
+// --- Defensas -----------------------------------------------------------------------------
+const POINTING = [{ name: "prueba", test: (R) => R?.pose === "point", holdMs: 500 }];
+const pointing = (n) => repeat(n, { right: right(POINT) });
 
-test("activación: palma quieta 1 s activa el mando una vez", () => {
-  const ctrl = new GestureController();
-  const acts = run(ctrl, palmStill(45)); // 1,5 s
-  const activations = acts.filter((a) => a.type === "activar");
-  assert.equal(activations.length, 1);
-  assert.ok(activations[0].t >= 1000 && activations[0].t < 1100);
-});
-
-test("activación: con el dorso de la mano no se activa", () => {
-  const ctrl = new GestureController();
-  const acts = run(ctrl, repeat(45, { right: right(OPEN, { facing: "back" }) }));
-  assert.equal(acts.length, 0);
-});
-
-test("el mando se desactiva a los 5 s sin órdenes", () => {
-  const ctrl = new GestureController();
-  run(ctrl, palmStill(35));
-  const r = ctrl.update({ right: null, left: null, t: 35 * DT + 5200 });
-  assert.equal(r.mode.active, false);
-});
-
-// --- Avanzar / retroceder ----------------------------------------------------------
-// La persona mueve la mano hacia SU derecha: en los datos (sin espejo) x disminuye
-function swipe(direction, n = 10, from = 0.6, dist = 0.25) {
-  const sign = direction === "persona-derecha" ? -1 : 1;
-  return repeat(n, (i) => ({ right: right(OPEN, { x: from + (sign * dist * i) / (n - 1) }) }));
-}
-
-test("avanzar: palma hacia la derecha de la persona → +10 s; izquierda → −10 s", () => {
-  const ctrl = new GestureController({ defenses: VERSIONS.sinDefensas });
-  assert.deepEqual(run(ctrl, swipe("persona-derecha")).map((a) => a.value), [10]);
-  ctrl.reset();
-  assert.deepEqual(run(ctrl, swipe("persona-izquierda")).map((a) => a.value), [-10]);
-});
-
-test("versión final: sin activar, el gesto de avanzar no hace nada", () => {
-  const ctrl = new GestureController();
-  assert.equal(run(ctrl, swipe("persona-derecha")).length, 0);
-});
-
-test("versión final: activar y avanzar; la vuelta de la mano no retrocede", () => {
-  const ctrl = new GestureController();
-  // La mano parte de donde estaba al activar (x = 0,5), avanza y vuelve
-  const frames = [...palmStill(33), ...swipe("persona-derecha", 8, 0.5), ...swipe("persona-izquierda", 12, 0.25)];
-  const acts = run(ctrl, frames);
-  assert.deepEqual(acts.map((a) => a.type + (a.value ?? "")), ["activar", "seek10"]);
-});
-
-test("sin defensas: la vuelta de la mano provoca un retroceso no deseado", () => {
-  const ctrl = new GestureController({ defenses: VERSIONS.sinDefensas });
-  const acts = run(ctrl, [...swipe("persona-derecha", 8, 0.6), ...swipe("persona-izquierda", 12, 0.35)]);
-  assert.deepEqual(acts.map((a) => a.value), [10, -10]);
-});
-
-test("un gesto rápido con fotogramas perdidos a mitad (desenfoque) se reconoce igual", () => {
-  const ctrl = new GestureController({ defenses: VERSIONS.sinDefensas });
-  const frames = swipe("persona-derecha", 12, 0.6, 0.25).map((f, i) => (i === 5 || i === 6 ? { right: null } : f));
-  assert.deepEqual(run(ctrl, frames).map((a) => a.value), [10]);
-});
-
-test("un movimiento lento (gesticular) no avanza", () => {
-  const ctrl = new GestureController({ defenses: VERSIONS.sinDefensas });
-  assert.equal(run(ctrl, swipe("persona-derecha", 90, 0.6, 0.25)).length, 0); // 0,25 en 3 s
-});
-
-test("un movimiento vertical con la palma no avanza", () => {
-  const ctrl = new GestureController({ defenses: VERSIONS.sinDefensas });
-  const frames = repeat(10, (i) => ({ right: right(OPEN, { y: 0.8 - (0.3 * i) / 9 }) }));
-  assert.equal(run(ctrl, frames).length, 0);
-});
-
-// --- Cerrar --------------------------------------------------------------------------
-test("cerrar: con defensas hay que mantener el puño 0,7 s; se dispara una sola vez", () => {
-  const ctrl = new GestureController();
-  const acts = run(ctrl, [...palmStill(33), ...repeat(40, { right: right(FIST) })]);
-  const closes = acts.filter((a) => a.type === "close");
-  assert.equal(closes.length, 1);
-  assert.ok(closes[0].latencyMs >= 700);
-});
-
-test("cerrar sin defensas: primer fotograma con puño", () => {
-  const ctrl = new GestureController({ defenses: VERSIONS.sinDefensas });
-  const acts = run(ctrl, repeat(10, { right: right(FIST) }));
+test("hold: hay que mantener el gesto holdMs y se dispara una sola vez", () => {
+  const acts = run(new GestureController({ customGestures: POINTING }), pointing(45)); // 1,5 s
   assert.equal(acts.length, 1);
-  assert.equal(acts[0].t, 0);
+  assert.ok(acts[0].latencyMs >= 500 && acts[0].latencyMs < 600);
 });
 
-test("un puño breve (0,3 s, p. ej. coger algo) no cierra en la versión final", () => {
-  const ctrl = new GestureController();
-  const acts = run(ctrl, [...palmStill(33), ...repeat(9, { right: right(FIST) }), ...repeat(10, { right: right(POINT) })]);
-  assert.equal(acts.filter((a) => a.type === "close").length, 0);
+test("hold: un gesto breve no se dispara; sin defensas, sí y en el primer fotograma", () => {
+  assert.equal(run(new GestureController({ customGestures: POINTING }), pointing(9)).length, 0);
+  const acts = run(new GestureController({ customGestures: POINTING, defenses: VERSIONS.sinDefensas }), pointing(9));
+  assert.deepEqual(acts.map((a) => a.t), [0]);
 });
 
-// --- Volumen ---------------------------------------------------------------------------
-function volumeMove(dir, withLeftPalm = true, n = 12) {
-  const sign = dir === "up" ? -1 : 1;
-  return repeat(n, (i) => ({
-    right: right(POINT, { y: 0.7 + (sign * 0.25 * i) / (n - 1), x: 0.4 }),
-    left: withLeftPalm ? left(OPEN, { x: 0.75 }) : null,
-  }));
-}
-
-test("volumen: índice derecho + palma izquierda; subir → +0,1, bajar → −0,1", () => {
-  const ctrl = new GestureController({ defenses: VERSIONS.sinDefensas });
-  assert.deepEqual(run(ctrl, volumeMove("up")).map((a) => a.value), [0.1]);
-  ctrl.reset();
-  assert.deepEqual(run(ctrl, volumeMove("down")).map((a) => a.value), [-0.1]);
-});
-
-test("volumen: sin la palma izquierda, señalar y mover el índice no cambia el volumen", () => {
-  const ctrl = new GestureController({ defenses: VERSIONS.sinDefensas });
-  assert.equal(run(ctrl, volumeMove("up", false)).length, 0);
-});
-
-// --- Gestos propios ---------------------------------------------------------------------
-test("gestos propios: se definen con una condición y heredan las defensas", () => {
-  const ctrl = new GestureController({
-    customGestures: [{ name: "prueba", action: "togglePause", test: (R) => R?.pose === "point", holdMs: 500 }],
-  });
-  const acts = run(ctrl, [...palmStill(33), ...repeat(20, { right: right(POINT) })]);
-  const custom = acts.filter((a) => a.type === "custom");
-  assert.equal(custom.length, 1);
-  assert.equal(custom[0].action, "togglePause");
+test("cooldown: dos gestos seguidos, el segundo espera; sin defensas no", () => {
+  const two = [...POINTING, { name: "puño", test: (R) => R?.pose === "fist", holdMs: 0 }];
+  const frames = [...pointing(17), ...repeat(10, { right: right(FIST) })];
+  assert.deepEqual(run(new GestureController({ customGestures: two }), frames).map((a) => a.name), ["prueba"]);
+  assert.deepEqual(run(new GestureController({ customGestures: two, defenses: VERSIONS.sinDefensas }), frames).map((a) => a.name), ["prueba", "puño"]);
 });
 
 // --- Gestos propios: T (pausar) y X (silenciar) -------------------------------------------
@@ -235,72 +133,101 @@ test("X: un puño y una palma (no todas las manos abiertas) no es X", () => {
   assert.equal(isCrossed(summary(right(FIST, { x: 0.47, y: 0.75, tilt: 0.7 })), summary(xLeft())), false);
 });
 
-const OWN = [
-  { name: "pausa", action: "togglePause", test: isTimeOut, holdMs: 500 },
-  { name: "silencio", action: "toggleMute", test: isCrossed, holdMs: 500 },
-];
+// --- Signos de la BSL --------------------------------------------------------------------------
+const UP = -Math.PI / 2; // derecha con el pulgar hacia arriba; la izquierda, +π/2
+const thumbR = (o) => right(THUMB, { tilt: UP, x: 0.3, ...o });
+const thumbL = (o) => left(THUMB, { tilt: -UP, x: 0.7, ...o });
 
-test("pausar con T y silenciar con X (versión final, tras activar)", () => {
-  const ctrl = new GestureController({ customGestures: OWN });
-  const frames = [
-    ...palmStill(33),
-    ...repeat(20, { right: tVertical(), left: tHorizontal() }),
-    ...repeat(10, {}),
-    ...palmStill(33),
-    ...repeat(20, { right: xRight(), left: xLeft() }),
+test("pulgar arriba: se reconoce en cada mano y a cualquier distancia", () => {
+  for (const scale of [0.8, 2, 3]) {
+    assert.equal(isThumbUp(summary(thumbR({ scale }))), true);
+    assert.equal(isThumbUp(summary(thumbL({ scale }))), true);
+  }
+});
+
+test("pulgar arriba: no lo son el puño, la mano abierta, el pulgar de lado ni el pulgar abajo", () => {
+  const no = [
+    right(FIST), right(FIST, { tilt: UP }), right(OPEN), right(OPEN, { tilt: UP }), right(POINT),
+    right(THUMB), right(THUMB, { tilt: -UP }), right(LITTLE),
   ];
-  const acts = run(ctrl, frames).filter((a) => a.type === "custom");
-  assert.deepEqual(acts.map((a) => a.action), ["togglePause", "toggleMute"]);
+  for (const hand of no) assert.equal(isThumbUp(summary(hand)), false);
+  assert.equal(isThumbUp(null), false);
 });
 
-test("la X mantenida no activa el mando por sí sola (las manos juntas no cuentan como activación)", () => {
-  const ctrl = new GestureController({ customGestures: OWN });
-  const acts = run(ctrl, repeat(60, { right: xRight(), left: xLeft() }));
-  assert.equal(acts.length, 0);
+test("GOOD es con una sola mano; con las dos es FINISH", () => {
+  const [R, L] = [summary(thumbR()), summary(thumbL())];
+  assert.equal(isGood(R, null), true);
+  assert.equal(isGood(null, L), true);
+  assert.equal(isGood(R, summary(left(OPEN))), true); // la otra mano, abierta, no molesta
+  assert.equal(isGood(R, L), false);
+  assert.equal(isGood(null, null), false);
+  assert.equal(isFinish(R, L), true);
+  assert.equal(isFinish(R, null), false);
+  assert.equal(isFinish(R, summary(left(FIST))), false);
 });
 
-test("un gesto mantenido desde antes de activar no se dispara nada más activarse", () => {
-  const ctrl = new GestureController({ customGestures: OWN });
-  // T mantenida 2 s sin activar; luego activación; la T vuelve: necesita sus 0,5 s
-  const frames = [...repeat(60, { right: tVertical(), left: tHorizontal() }), ...palmStill(33), ...repeat(5, { right: tVertical(), left: tHorizontal() })];
-  assert.equal(run(ctrl, frames).filter((a) => a.type === "custom").length, 0);
+test("BAD: meñique arriba con cualquier mano", () => {
+  assert.equal(isBad(summary(right(LITTLE)), null), true);
+  assert.equal(isBad(null, summary(left(LITTLE))), true);
 });
 
-test("formar la T moviendo la mano derecha no cuenta como avanzar", () => {
-  const ctrl = new GestureController({ defenses: VERSIONS.sinDefensas, customGestures: [] });
-  const frames = repeat(12, (i) => ({ right: right(OPEN, { x: 0.65 - (0.2 * i) / 11, y: 0.7 }), left: left(OPEN, { x: 0.6, y: 0.45, tilt: -Math.PI / 2 }) }));
-  assert.equal(run(ctrl, frames).filter((a) => a.type === "seek").length, 0);
+test("BAD: no lo son el puño, la mano abierta, el pulgar arriba, el meñique tumbado ni pulgar + meñique", () => {
+  const no = [right(FIST), right(OPEN), thumbR(), right(LITTLE, { tilt: UP }), right({ ...LITTLE, thumb: "ext" })];
+  for (const hand of no) assert.equal(isBad(summary(hand), null), false);
 });
 
-// --- Posturas exactas de las fotos del enunciado --------------------------------------------
-test("enunciado: avanzar con la mano DE CANTO (palma de lado) también avanza", () => {
-  const ctrl = new GestureController({ defenses: VERSIONS.sinDefensas });
-  const frames = repeat(10, (i) => ({ right: right(OPEN, { facing: "side", x: 0.6 - (0.25 * i) / 9 }) }));
-  assert.deepEqual(run(ctrl, frames).map((a) => a.value), [10]);
+test("postura de HELLO: una mano abierta, arriba y con la palma a la cámara", () => {
+  const high = { y: 0.5 };
+  assert.equal(isWavePose(summary(right(OPEN, high)), null), true);
+  assert.equal(isWavePose(summary(left(OPEN, high)), null), true);
+  assert.equal(isWavePose(summary(right(OPEN, { y: 0.7 })), null), false); // mano baja
+  assert.equal(isWavePose(summary(right(OPEN, { ...high, facing: "back" })), null), false);
+  assert.equal(isWavePose(summary(right(FIST, high)), null), false);
+  assert.equal(isWavePose(summary(right(OPEN, high)), summary(left(OPEN, high))), false); // las dos manos
 });
 
-test("enunciado: la mano de canto no activa el mando (la activación pide la palma de frente)", () => {
-  const ctrl = new GestureController();
-  assert.equal(run(ctrl, repeat(45, { right: right(OPEN, { facing: "side" }) })).length, 0);
+// Trayectoria con tamaño de mano 0,2 y aspect 1: minSwing = 0,06 en x
+function trackOf(xs, dt = 100) {
+  const track = new Track();
+  xs.forEach((x, i) => track.push(i * dt, x, 0.4, 0.2));
+  return [track, (xs.length - 1) * dt, 1];
+}
+
+test("movimiento de HELLO: cuenta los cambios de sentido y desde cuándo", () => {
+  assert.deepEqual(waveMotion(...trackOf([0.5, 0.6, 0.5, 0.6])), { turns: 2, progress: 1, since: 0 });
+  assert.equal(waveMotion(...trackOf([0.5, 0.5, 0.5, 0.6, 0.5])).progress, 0.5);
 });
 
-test("enunciado: versión final, activar de frente y avanzar de canto", () => {
-  const ctrl = new GestureController();
-  const frames = [...palmStill(33), ...repeat(10, (i) => ({ right: right(OPEN, { facing: "side", x: 0.5 - (0.25 * i) / 9 }) }))];
-  assert.deepEqual(run(ctrl, frames).map((a) => a.type + (a.value ?? "")), ["activar", "seek10"]);
+test("movimiento de HELLO: quieta, con temblor, un solo barrido o sin puntos no oscila", () => {
+  assert.equal(waveMotion(...trackOf([0.5, 0.5, 0.5, 0.5])).turns, 0);
+  assert.equal(waveMotion(...trackOf([0.5, 0.53, 0.49, 0.53, 0.49])).turns, 0);
+  assert.equal(waveMotion(...trackOf([0.3, 0.4, 0.5, 0.6, 0.7])).turns, 0);
+  assert.equal(waveMotion(...trackOf([])).turns, 0);
 });
 
-test("enunciado: volumen con el índice derecho EN HORIZONTAL (apuntando a la izquierda)", () => {
-  const ctrl = new GestureController({ defenses: VERSIONS.sinDefensas });
-  const up = repeat(12, (i) => ({
-    right: right(POINT, { x: 0.55, y: 0.6 - (0.25 * i) / 11, tilt: -Math.PI / 2 }),
-    left: left(OPEN, { x: 0.25 }),
-  }));
-  assert.deepEqual(run(ctrl, up).map((a) => a.value), [0.1]);
-  ctrl.reset();
-  const down = repeat(12, (i) => ({
-    right: right(POINT, { x: 0.55, y: 0.4 + (0.25 * i) / 11, tilt: -Math.PI / 2 }),
-    left: left(OPEN, { x: 0.25 }),
-  }));
-  assert.deepEqual(run(ctrl, down).map((a) => a.value), [-0.1]);
+test("movimiento de HELLO: un vaivén lento (fuera de la ventana de 1,2 s) no cuenta", () => {
+  assert.ok(waveMotion(...trackOf([0.5, 0.6, 0.5, 0.6], 700)).turns < 2);
+});
+
+// --- MediaPipe → { right, left } ------------------------------------------------------------------
+const mediapipe = (...hands) => ({
+  landmarks: hands.map((h) => h.landmarks),
+  worldLandmarks: hands.map((h) => h.world),
+  handedness: hands.map((h) => [{ categoryName: h.name }]),
+});
+
+test("assignHands: cada mano por su etiqueta y null si falta", () => {
+  const [r, l] = [thumbR(), thumbL()];
+  const both = assignHands(mediapipe(l, r));
+  assert.equal(both.right.landmarks, r.landmarks);
+  assert.equal(both.left.landmarks, l.landmarks);
+  assert.deepEqual(assignHands(mediapipe()), { right: null, left: null });
+  assert.equal(assignHands(mediapipe(l)).right, null);
+});
+
+test("assignHands: dos manos con la misma etiqueta se reparten por posición y no se pierde ninguna", () => {
+  const [r, l] = [thumbR(), { ...thumbL(), name: "Right" }];
+  const { right: R, left: L } = assignHands(mediapipe(l, r));
+  assert.equal(R.landmarks, r.landmarks);
+  assert.equal(L.landmarks, l.landmarks);
 });

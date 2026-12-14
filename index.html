@@ -16,7 +16,10 @@
   <body>
     <header class="top">
       <h1>Signos de aula a voz</h1>
-      <p class="draft" title="Ver PLAN_DE_TRABAJO.md, §0">Esqueleto: signos provisionales, todavía no son LSE</p>
+      <div class="top-actions">
+        <button id="btnDefenses" class="secondary" role="switch" aria-checked="true">Defensas: on</button>
+        <button id="btnProjector" class="secondary">Modo proyector (P)</button>
+      </div>
     </header>
 
     <!-- Banda de estado: su color se percibe de reojo; la frase es lo que oye la clase -->
@@ -38,9 +41,23 @@
 
       <aside class="side">
         <section>
+          <h2>Ruido del aula</h2>
+          <div class="noise">
+            <div id="noiseBar" class="noise-bar" aria-hidden="true"></div>
+            <input id="threshold" type="range" min="0" max="1" step="0.005" aria-labelledby="thresholdLabel" />
+            <p class="noise-row">
+              <span><span id="thresholdLabel">Umbral de ruido</span>: <output id="thresholdValue" for="threshold"></output></span>
+              <button id="btnCalibrate" class="secondary" disabled>Calibrar silencio (3 s)</button>
+            </p>
+            <p class="noise-status" id="micLevel">Micro apagado: se activa con la cámara.</p>
+          </div>
+        </section>
+
+        <section>
           <h2>Signos</h2>
-          <p class="note">Mantén el signo medio segundo.</p>
+          <p class="note">Deja las manos arriba hasta el verde. El número es la tecla que simula el signo.</p>
           <ul id="signs" class="signs"></ul>
+          <p class="credit">Ilustraciones: british-sign.co.uk</p>
         </section>
 
         <section>
@@ -64,12 +81,17 @@
         <details class="tech">
           <summary>Información técnica</summary>
           <pre id="env"></pre>
-          <p class="note" id="micLevel">Micro: se activa con la cámara.</p>
-          <p class="note">Provisional, hasta CLAP: «habla un alumno» = volumen del micro por encima del umbral.
+          <p class="note">Provisional, hasta CLAP: «habla un alumno» = volumen del micro por encima del umbral
+            (también con <code>?umbral=0.05</code> en la URL, que manda sobre el guardado).
             Respaldo: mantén pulsada la tecla <kbd>A</kbd>.</p>
         </details>
       </aside>
     </main>
+
+    <!-- Modo proyector (P): solo lo que ya se ha dicho, para la clase; el marco lleva el color de estado -->
+    <section id="projector" class="projector" aria-label="Subtítulo para la clase" hidden>
+      <p id="subtitle" class="subtitle" lang="en"></p>
+    </section>
 
     <!-- Destello a pantalla completa (apoyo; el canal principal es la vibración del móvil) -->
     <div id="flash" aria-hidden="true"></div>

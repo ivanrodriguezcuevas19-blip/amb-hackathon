@@ -303,7 +303,7 @@ async function startCamera() {
 }
 
 async function app() {
-  // Sugerencias: los signos de signs.js y «nada». Se puede escribir cualquier otro (p. ej. los de la LSE).
+  // Sugerencias: los signos de signs.js y «nada». Se puede escribir cualquier otro (p. ej. otros de la BSL).
   const list = document.querySelector("#signList");
   for (const name of [...SIGNS.map((s) => s.name), NOTHING]) {
     const option = document.createElement("option");

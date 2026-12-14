@@ -5,27 +5,30 @@ El profesor hace un signo de un vocabulario acotado de clase; el sistema lo reco
 confianza y, si el profesor no lo cancela, lo dice **en voz alta y en inglés** al alumnado. Además escucha el aula y le avisa
 **por luz o vibración** cuando un alumno habla o hay ruido.
 
-> Es un prototipo de hackathon: el objetivo **no** es traducir la LSE completa, sino un vocabulario de
-> 5 signos que funcione en directo, con dos señales, estado perceptible y un fallo previsto bien resuelto.
+> Es un prototipo de hackathon: el objetivo **no** es traducir la BSL completa, sino un vocabulario de
+> 6 signos (4 de la BSL y 2 gestos propios) que funcione en directo, con dos señales, estado perceptible y un fallo previsto bien resuelto.
 
 | Rol | Persona | Responde de | Pregunta que le puede caer |
 |---|---|---|---|
 | Percepción (+ integración y repositorio) | Iván Rodríguez | MediaPipe, clasificador de signos, CLAP y umbrales | ¿Qué entra al modelo y qué sale? |
 | Interacción | Dante Pérez | `state.js`, voz, avisos por color/vibración, cuenta atrás, cancelación y deshacer | ¿Cómo sabe la persona qué ha entendido el sistema? |
-| Pruebas | Keneth Ruiz | Vocabulario LSE, grabación de datos, matriz de confusión, tests, prueba cruzada, `FALLOS.md` | ¿Cuándo se equivoca y qué pasa entonces? |
+| Pruebas | Keneth Ruiz | Vocabulario BSL, grabación de datos, matriz de confusión, tests, prueba cruzada, `FALLOS.md` | ¿Cuándo se equivoca y qué pasa entonces? |
 
 ---
 
 ## 0. Estado del código: léelo primero (también vuestros agentes de IA)
 
-**Rama base:** `main` (el esqueleto ya está fusionado). **Estado: ESQUELETO.** Demuestra la cadena completa, pero casi
-todo es provisional o mínimo. No es el prototipo del día 9.
+**Rama base:** `main` (el esqueleto ya está fusionado). **Estado:** la cadena completa funciona con el vocabulario de
+la demo (§0.3), reconocido con reglas. **Los umbrales de los signos BSL solo están probados con manos sintéticas:
+falta calibrarlos con la cámara.** Sigue siendo provisional la segunda señal (volumen en vez de CLAP).
+
+Escenario: un profesor sordo **británico** de inglés. Los signos son de la **BSL** (British Sign Language), no de la LSE.
 
 ### 0.1 Qué funciona hoy
 
-Cámara → MediaPipe (21 puntos por mano) → 2 signos **provisionales** mantenidos 0,5 s → voz local en inglés (`en-GB`)
+Cámara → MediaPipe (21 puntos por mano) → 6 signos (4 de la BSL + 2 gestos propios, §0.3) → voz local en inglés (`en-GB`)
 del sistema → historial con hora + destello verde en el portátil + vibración en el S24.
-Tests: `node --test tests/*.test.mjs` (94 tests: los de la P2, `signs.js`, `server.mjs`, `state.js`, `alerts.js`, `speech.js`, `muestras.js` y `volumen.js`; en Node ≥ 22 `node --test tests/` falla porque toma la carpeta como un archivo).
+Tests: `node --test tests/*.test.mjs` (100 tests: `gestures.js`, `signs.js`, `server.mjs`, `state.js`, `alerts.js`, `speech.js`, `muestras.js` y `volumen.js`; en Node ≥ 22 `node --test tests/` falla porque toma la carpeta como un archivo).
 
 ### 0.2 Cómo arrancarlo
 
@@ -35,7 +38,7 @@ Tests: `node --test tests/*.test.mjs` (94 tests: los de la P2, `signs.js`, `serv
      cerrar la terminal o si el servidor falla). Así no queda nada abierto ni hay que acordarse de cerrarlo.
    - **Solo el portátil** (sin móvil): `node server.mjs`. No toca el cortafuegos.
    - Node ≥ 18; no hace falta `npm install`.
-2. En el Mac, abrir **http://localhost:8000** → «Activar cámara». No abrir `index.html` con doble clic ni con
+2. En el Mac, abrir **http://localhost:8000** → «Activar cámara». Sin cámara o sin internet, las teclas 1–6 simulan los signos. No abrir `index.html` con doble clic ni con
    otro servidor: sin `server.mjs` no hay vibración (el portátil lo indica: «sin servidor»).
 3. Móvil: activar el **hotspot del S24** y conectar el Mac a él. En Chrome del S24, abrir la URL que imprime el
    servidor en la línea «Móvil (mismo hotspot)» y tocar «Activar avisos». Subir a mano el tiempo de bloqueo
@@ -64,34 +67,34 @@ Tests: `node --test tests/*.test.mjs` (94 tests: los de la P2, `signs.js`, `serv
    la próxima vez que se ejecute `./demo.sh`. Ojo: al terminar, el script quita la regla de `node` aunque ya
    la tuvieras de antes.
 
-### 0.3 ⚠ Signos provisionales: pendiente de decidir y cambiar
+### 0.3 Vocabulario: BSL simplificada y dos gestos propios
 
-| Signo actual | Gesto | De dónde sale | Frase que dice |
+Fuente: ilustraciones del diccionario de british-sign.co.uk. La lista está en `SIGNS` (`signs.js`) y los
+umbrales, en las constantes `WAVE`, `THUMB_UP` y `LITTLE_UP` de `gestures.js`.
+
+| Signo | Cómo es en la BSL | Qué reconocemos (simplificación) | Frase |
 |---|---|---|---|
-| `silencio` | Dos manos abiertas cruzadas en X | Gesto propio de la P2 (`isCrossed` en `gestures.js`) | «Silence, please.» |
-| `descanso` | T de «tiempo muerto» con las dos manos | Gesto propio de la P2 (`isTimeOut` en `gestures.js`) | «Let's take a break.» |
+| `hello` (HELLO) | Saludar con la mano junto a la cabeza | Una mano abierta, palma a la cámara, **en la parte alta de la imagen** (no hay puntos de la cara) y ≥ 2 cambios de sentido en 1,2 s | «Good morning, everyone!» |
+| `good` (GOOD) | Pulgar arriba y movimiento corto hacia delante, con **una o dos manos** | Pulgar arriba mantenido 0,7 s, **solo con una mano** (con dos es `finish`); no se pide el movimiento | «Well done!» |
+| `bad` (BAD) | Puño con el meñique arriba y movimiento corto hacia delante | Meñique arriba mantenido 0,5 s; no se pide el movimiento | «Not quite, try again.» |
+| `finish` (FINISHED) | Dos pulgares arriba que hacen un pequeño círculo hacia fuera | Los dos pulgares arriba 0,5 s; no se pide el círculo | «Time's up, pens down.» |
+| `silencio` | **Gesto propio, no BSL** | Manos cruzadas en X, 0,5 s | «Silence, please.» |
+| `descanso` | **Gesto propio, no BSL** | T de «tiempo muerto», 0,5 s | «Let's take a break.» |
 
-**No son signos de la LSE.** Están solo para que el esqueleto funcione de punta a punta. Además, los dos son
-de dos manos, y el k-NN (§3.1, opción B) está pensado para signos estáticos de una mano. Pasos para cerrarlo:
-
-1. **Keneth:** consultar los 5 signos de la ficha («silencio», «¿dudas?», «correcto», «repetimos»,
-   «descanso») en el Diccionario normativo de la LSE (CNSE) o en Spread The Sign. Para cada uno, anotar en
-   este plan si es de una o dos manos, estático o con movimiento, y si toca la cara. Proponer sustitutos para
-   los que no encajen.
-2. **Equipo:** decidir la lista final de 5 signos y la frase que dice cada uno, y escribirla en §3.2.
-3. **Iván:** cambiar **solo** la lista `SIGNS` de `signs.js` (`name`, `phrase` en inglés, `gesture` en español, `test`, `holdMs`) y sus tests
-   (`tests/signs.test.mjs`). `index.js` no sabe qué signos hay. Con el k-NN, `test` pasa a ser el clasificador.
-4. Cuando sean definitivos: quitar la etiqueta «ESQUELETO · signos provisionales» y la pista (`.hint`)
-   de `index.html`.
-5. Memoria: decir qué signos de la LSE usamos y si alguno se simplificó.
+- Hacer el signo completo (con su movimiento) también vale: las reglas no exigen que la mano esté quieta.
+- `good` se mantiene 0,7 s, y no 0,5 s, para que dé tiempo a que aparezca la segunda mano de `finish`.
+- Memoria: contar estas simplificaciones, y sobre todo que GOOD con dos manos (correcto en BSL) se lee como FINISHED.
+- **Imágenes:** van en `signos/` (`hello.jpeg`, `bsl-good.png`, `bsl-bad.png`, `bsl-finished.png`), **fuera de git**:
+  no tenemos permiso para redistribuirlas. Cada portátil necesita su copia; sin ellas, la app funciona igual.
+- Para cambiar un signo: `SIGNS`, sus tests y `node audio/generar.mjs`.
 
 ### 0.4 Archivos, dueño y qué falta
 
 | Archivo | Dueño | Estado | Qué falta |
 |---|---|---|---|
-| `index.html`, `style.css`, `index.js` | Iván (integración) | Esqueleto con `state.js` conectado (Dante): cuenta atrás, cancelación, espera en azul, historial con lo cancelado; micro conectado con `volumen.js` (la tecla A queda de respaldo) | Cambiar la puerta de volumen por CLAP (mismo evento `{ type: "student", speaking }`); zona de interés (§3.4); «no veo tu mano» (fallo 8) |
-| `gestures.js` | Iván | Copiado de la P2 **sin cambios** (sus tests pasan) | Quitar los gestos del mando (puño, deslizar, volumen) cuando llegue el k-NN |
-| `signs.js` | Iván (vocabulario: Keneth) | Provisional (§0.3) | k-NN (§3.1) y vocabulario final |
+| `index.html`, `style.css`, `index.js` | Iván (integración) | Interfaz de la demo, con `state.js` conectado (Dante): fichas, defensas on/off, modo proyector (P), teclas 1–9, cuenta atrás, cancelación, espera en azul, historial con lo cancelado; micro conectado con `volumen.js` (la tecla A queda de respaldo); panel «Ruido del aula» con el nivel en directo, el umbral y «Calibrar silencio» | Cambiar la puerta de volumen por CLAP (mismo evento `{ type: "student", speaking }`); zona de interés (§3.4); «no veo tu mano» (fallo 8) |
+| `gestures.js` | Iván | Con tests: posturas, movimiento de HELLO (`Track`), hold, histéresis y cooldown. Se han quitado los gestos del mando de la P2 | Calibrar `WAVE`, `THUMB_UP` y `LITTLE_UP` con la cámara |
+| `signs.js` | Iván (vocabulario: Keneth) | Vocabulario de la demo con reglas, con tests (§0.3) | k-NN (§3.1), si llega; HELLO lleva movimiento y un k-NN estático no lo distingue |
 | `speech.js` | Dante | Hecho, con tests: voz local preferida (Daniel; nunca las voces de efectos de macOS), `stop()`, watchdog y plan B con audios pregrabados (`?voz=audio` lo fuerza) | Probar en el portátil de la feria qué voz elige |
 | `audio/` | Dante | Audios del plan B (`.wav` con la voz Daniel) + `manifest.json` | Regenerarlos con `node audio/generar.mjs` (macOS) cuando cambie el vocabulario |
 | `alerts.js` | Dante | Hecho, con tests: un aviso por cada tipo de `state.js` (color, palabra y ritmo de vibración propio) | Comprobar en el S24 que los ritmos se distinguen en el bolsillo |
@@ -102,13 +105,17 @@ de dos manos, y el k-NN (§3.1, opción B) está pensado para signos estáticos 
 | `muestras.js` | Keneth | Hecho, con tests: características (21 puntos con origen en la muñeca, escalados por `handSize`, la izquierda espejada, + posición de una mano respecto a la otra), k-NN, validación dejando fuera a una persona y matriz en Markdown | Que Iván use `features()` y `createKnn()` en `signs.js` o diga qué cambiar |
 | `grabador.html`, `grabador.js`, `grabador.css` | Keneth | Hecho: tomas de 3 s (~10 muestras/s, solo puntos), recuento por persona y signo, juntar los JSON de los tres, deshacer, k-NN en vivo y matriz en la página | Grabar los signos definitivos y «nada» con los tres |
 | `tools/matriz.mjs` | Keneth | Hecho: `node tools/matriz.mjs muestras-*.json` saca la matriz en Markdown para `FALLOS.md` | — |
-| `tests/` | Keneth | `gestures` (P2), `signs`, `server`, `state`, `alerts`, `speech`, `muestras` | La matriz con muestras reales de los tres |
+| `tests/` | Keneth | **Keneth, ojo:** en `gestures` se han borrado los tests de la P2 de activación, puño (cerrar), deslizar y volumen, porque ese código ya no existe, y se han añadido los de la BSL. También: `signs`, `server`, `state`, `alerts`, `speech`, `muestras` | La matriz con muestras reales de los tres |
 
 ### 0.5 Contratos entre módulos (no romperlos sin avisar y actualizar aquí)
 
-- `signs.js`: `SIGNS` (la interfaz pinta una ficha por signo con `phrase` y `gesture`);
+- `signs.js`: `SIGNS` (la interfaz pinta una ficha por signo con `phrase`, `gesture`, `source` = `BSL | gesto propio` e
+  `image`, opcional);
   `createSignRecognizer().update({ right, left, t, aspect })` →
-  `{ signs: [{ name, phrase, latencyMs }], progress: [{ hand, progress, name }] }`.
+  `{ signs: [{ name, phrase, latencyMs }], progress: [{ hand, progress, name }] }`; `setDefenses(VERSIONS.final | VERSIONS.sinDefensas)`.
+- `volumen.js`: `createVolumeGate({ threshold, onMs, offMs })` → `{ threshold, setThreshold(v), update(level, t) → on, reset() }`.
+  Con él, `index.js` manda `{ type: "student", speaking }` a `state.js` (CLAP mandará el mismo evento).
+  Umbral inicial: `?umbral=` en la URL > `localStorage` («umbral») > `DEFAULT_THRESHOLD`, siempre dentro de `THRESHOLD_RANGE`.
 - `speech.js`: `initSpeech()` → voz (`{ name, lang, prerecorded? }`) o `null`; `speak(text)` → `true` si va a sonar;
   `stop()` la corta. `speech` (un `EventTarget`) emite `ttsStart` y `ttsEnd` con `detail.text`; `ttsEnd` sale
   siempre una vez por cada `ttsStart` (`detail.reason`: `end | stopped | error | watchdog`). Con ellos `state.js`
@@ -126,11 +133,18 @@ de dos manos, y el k-NN (§3.1, opción B) está pensado para signos estáticos 
 
 ### 0.6 Atajos del esqueleto (deuda conocida)
 
-- Sin CLAP, «habla un alumno» es **el volumen del micro** por encima de un umbral (`volumen.js`, `?umbral=` en la URL):
+- Sin CLAP, «habla un alumno» es **el volumen del micro** por encima de un umbral (`volumen.js`, ajustable en el panel «Ruido del aula»):
   no distingue la voz de una silla o del proyector. La tecla A sigue simulándolo como respaldo.
 - Aún no llega ningún evento `lowConfidence` a `state.js`: lo mandará el k-NN cuando dude.
-- `GestureController` (P2) sigue evaluando los gestos del mando: si salta uno (p. ej. puño 0,7 s), su
-  *cooldown* de 0,8 s bloquea los signos durante ese tiempo.
+- **Bajar la mano demasiado pronto cancela la frase.** Tras HELLO lo natural es bajar la mano, pero la cuenta atrás
+  (0,8 s) lo toma como «cancelar». Hay que mantenerla arriba hasta el verde: se ensaya, no se ha tocado `state.js`.
+- `isCrossed` (P2) no comprueba que las manos se crucen: con las muñecas juntas y los dedos abiertos en V también
+  salta `silencio`.
+- En el modo proyector, Esc sale de pantalla completa (lo decide Chrome) y no cancela: ahí se cancela bajando las manos.
+- Un signo simulado con el teclado no se cancela por no haber manos; si la cámara ve una y luego desaparece, sí.
+- HELLO usa la altura en la imagen, no la cabeza: depende de cómo esté encuadrada la cámara (§3.4).
+- `grabador.js` tiene su propio `findHand()`: si MediaPipe etiqueta igual las dos manos, pierde una. La app ya usa
+  `assignHands()` de `gestures.js`, que lo corrige (Keneth: cambiarlo antes de grabar muestras de `finish`).
 - Sin CLAP (la segunda señal es solo volumen), sin zona de interés y sin «no veo tu mano».
 - `grep -rn "shortcut:" *.js` lista los atajos marcados en el código.
 
@@ -145,6 +159,29 @@ de dos manos, y el k-NN (§3.1, opción B) está pensado para signos estáticos 
 - No subir PDF, `.env` ni grabaciones de vídeo o audio de personas (para el k-NN se guardan landmarks, no
   imágenes). `.gitignore` ya excluye los PDF.
 - Si cambias un contrato, el vocabulario o el estado de un archivo, actualiza este §0 en el mismo commit.
+- Cada bloque de cambios se apunta en el registro de §0.8, también en el mismo commit.
+
+### 0.8 Registro de cambios
+
+Lo más reciente, arriba. Rama `integracion/signos-bsl-y-demo`, fusionada con `main` el 14-dic.
+
+- **14-dic · Bloque 3, interfaz de la demo.** Fichas con ilustración, gesto, frase, origen y tecla; barra de «manteniendo»
+  y, al reconocerse, ficha en verde con la latencia (**sin %**: las reglas no dan una confianza real; con k-NN saldrá de
+  sus votos). Interruptor «Defensas: on/off». Modo proyector (P) con el subtítulo para la clase: solo lo que ya se está
+  diciendo, 8 s, y marco con el color de estado. Teclas 1–9 simulan el signo n.º N, también sin cámara y **sin internet**
+  (MediaPipe se carga aparte). Fuera los textos «LSE» y «Esqueleto». Comprobado en Chrome con cámara simulada: GOOD de
+  extremo a extremo con MediaPipe real (sobre su ilustración), cancelar bajando la mano y con Esc, y arranque sin
+  MediaPipe ni imágenes. De la revisión: los tiempos ya no dependen de que MediaPipe funcione, calibrar no dispara avisos
+  y la tecla A no se queda pulsada al cambiar de ventana. **Falta probarlo con una persona delante de la cámara.**
+- **14-dic · Bloque 2, umbral de ruido.** Panel «Ruido del aula»: nivel del micro en directo (azul = habla un alumno),
+  umbral con control deslizante logarítmico (0,005–0,2) y «Calibrar silencio (3 s)» (percentil 95 × 1,5). El umbral se
+  recuerda en el navegador; `?umbral=` manda sobre él. `setThreshold()` en `volumen.js`. Comprobado en Chrome con un
+  micro simulado; **falta probarlo con el ruido real del aula**.
+- **14-dic · Bloque 1, vocabulario BSL.** HELLO, GOOD, BAD y FINISHED con reglas, más los dos gestos propios (§0.3).
+  Fuera de `gestures.js` los gestos del mando de la P2 y sus tests. `assignHands()` reparte dos manos con la misma
+  etiqueta. El hold tolera perder una mano ≤ 250 ms. `signos/` fuera de git por la licencia; `server.mjs` sirve
+  `.jpeg`, `.jpg` y `.webp`. Audios regenerados. Con MediaPipe real solo se ha comprobado GOOD, sobre su ilustración;
+  **falta calibrar con la cámara**.
 
 ---
 
@@ -157,7 +194,7 @@ de dos manos, y el k-NN (§3.1, opción B) está pensado para signos estáticos 
 | Estado perceptible | **Canal principal: color, que se percibe de reojo sin leer.** Ámbar pulsante = cuenta atrás (aún se puede cancelar); verde breve = lo estoy diciendo; azul = habla un alumno; rojo corto = no te he entendido. Vibración con patrones distintos en el móvil del profesor (Samsung S24). **Apoyo secundario:** franja de texto (signo y %, «Diré "Silencio" en 0,8 s») e historial de lo dicho, con hora, para comprobar qué salió por el altavoz. |
 | Un fallo previsto | **Falso positivo de signo** (el profesor gesticula al explicar: problema de Midas) → *hold* de 0,5 s + cuenta atrás + cancelación. **Falso positivo de audio** (CLAP oye la propia voz del TTS y avisa de que «habla un alumno») → el micro se ignora mientras habla el TTS y 500 ms después. |
 | Canal adecuado | Persona sorda: **luz o vibración**. El enunciado pide que lo perciba «sin tener que mirar ni tocar una pantalla», así que el **canal principal es la vibración del móvil Android del profesor (S24)**, que recibe los avisos del portátil por la red local del hotspot del propio móvil (§3.3). Como apoyo, destello de color a pantalla completa en el portátil (≤ 3 destellos por segundo). La voz es para el alumnado, no para él. |
-| Sin simular la discapacidad | No se prueba «haciendo de sordo». Lo que haga falta saber del perfil sale de la ficha de perfil. Para los signos se consulta un diccionario de LSE. |
+| Sin simular la discapacidad | No se prueba «haciendo de sordo». Lo que haga falta saber del perfil sale de la ficha de perfil. Para los signos se consulta un diccionario de BSL (british-sign.co.uk). |
 | Nivel de ambición | Objetivo: **esperado** (dos señales fusionadas y estado perceptible) para el día 9; **avanzado** (cuándo no actuar y deshacer) para el día 14. |
 
 ---
@@ -201,16 +238,13 @@ dependen del movimiento, hay que añadir el desplazamiento (`Track` de la P2) o 
 
 ### 3.2 Vocabulario
 
-**Idiomas:** el profesor es sordo y signa en **LSE**; la voz dice cada signo **en inglés** al alumnado,
+**Idiomas:** el profesor es sordo y signa en **BSL** (es británico); la voz dice cada signo **en inglés** al alumnado,
 porque da clase de inglés. Cada signo tiene su frase en inglés (`phrase` en `signs.js`). La interfaz del profesor
 sigue en español.
 
-Propuesta de la ficha: «silencio», «¿dudas?», «correcto», «repetimos», «descanso». **Primera tarea, antes de
-programar el k-NN:** consultar cómo son en LSE (Diccionario normativo de la LSE de la CNSE, o Spread The Sign).
-Es probable que algunos lleven movimiento, dos manos o contacto con la cara, y eso no lo ve un k-NN estático
-de una mano: o se sustituyen por otras palabras útiles en clase cuyo signo sea estático y de una mano, o se
-añade la trayectoria. Hay que decidirlo antes del viernes.
-No inventamos signos ni simplificamos los de la LSE sin decirlo en la memoria.
+**Decidido:** la lista de §0.3 (HELLO, GOOD, BAD y FINISHED de la BSL, más dos gestos propios). Sustituye a la propuesta
+de la ficha («silencio», «¿dudas?», «correcto», «repetimos», «descanso»), pensada para la LSE.
+No inventamos signos ni simplificamos los de la BSL sin decirlo en la memoria.
 
 ### 3.3 Dónde ve el profesor el aviso (canal de salida para él)
 
@@ -251,7 +285,7 @@ practica3_hackathon/
   index.html, style.css
   index.js          solo pegamento con el navegador: cámara, micro, DOM, bucle de vídeo
   state.js          máquina de estados y fusión, pura (sin DOM ni imports del CDN) → con tests
-  gestures.js       de la P2: forma de la mano, hold, cooldown y los gestos provisionales → con tests
+  gestures.js       forma de la mano, hold, cooldown, gestos propios y signos de la BSL → con tests
   signs.js          lógica pura: vocabulario, normalización, k-NN (sin DOM) → con tests
   audio-worker.js   CLAP en un Web Worker: recibe ventanas a 48 kHz y devuelve {etiqueta, score}
   speech.js         TTS o audio pregrabado; emite eventos ttsStart / ttsEnd
@@ -327,7 +361,7 @@ la latencia desde el signo hasta la voz es menor de 2 s. Medidlo y ponedlo en `F
 
 - **Primera carga de CLAP (≈160 MB):** abrir la página antes de la feria para que quede en caché, y tener el
   esqueleto sin CLAP como plan B.
-- **Signos de la LSE con movimiento:** si el k-NN estático no basta, cambiar el vocabulario antes de complicar el modelo.
+- **Signos de la BSL con movimiento:** si el k-NN estático no basta, cambiar el vocabulario antes de complicar el modelo.
 - **Rendimiento:** MediaPipe y CLAP a la vez en un portátil normal. CLAP va en un worker y solo se ejecuta
   cuando la energía del audio supera un umbral (puerta RMS).
 - **Discrepancia de fechas:** el enunciado dice que la reflexión se entrega hasta las **21:00** en un sitio y
