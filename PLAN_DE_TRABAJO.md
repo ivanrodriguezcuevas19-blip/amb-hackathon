@@ -28,7 +28,7 @@ Escenario: un profesor sordo **británico** de inglés. Los signos son de la **B
 
 Cámara → MediaPipe (21 puntos por mano) → 6 signos (4 de la BSL + 2 gestos propios, §0.3) → voz local en inglés (`en-GB`)
 del sistema → historial con hora + destello verde en el portátil + vibración en el S24.
-Tests: `node --test tests/*.test.mjs` (95 tests: `gestures.js`, `signs.js`, `server.mjs`, `state.js`, `alerts.js`, `speech.js`, `muestras.js` y `volumen.js`; en Node ≥ 22 `node --test tests/` falla porque toma la carpeta como un archivo).
+Tests: `node --test tests/*.test.mjs` (99 tests: `gestures.js`, `signs.js`, `server.mjs`, `state.js`, `alerts.js`, `speech.js`, `muestras.js` y `volumen.js`; en Node ≥ 22 `node --test tests/` falla porque toma la carpeta como un archivo).
 
 ### 0.2 Cómo arrancarlo
 
@@ -92,7 +92,7 @@ umbrales, en las constantes `WAVE`, `THUMB_UP` y `LITTLE_UP` de `gestures.js`.
 
 | Archivo | Dueño | Estado | Qué falta |
 |---|---|---|---|
-| `index.html`, `style.css`, `index.js` | Iván (integración) | Esqueleto con `state.js` conectado (Dante): cuenta atrás, cancelación, espera en azul, historial con lo cancelado; micro conectado con `volumen.js` (la tecla A queda de respaldo) | Cambiar la puerta de volumen por CLAP (mismo evento `{ type: "student", speaking }`); zona de interés (§3.4); «no veo tu mano» (fallo 8) |
+| `index.html`, `style.css`, `index.js` | Iván (integración) | Esqueleto con `state.js` conectado (Dante): cuenta atrás, cancelación, espera en azul, historial con lo cancelado; micro conectado con `volumen.js` (la tecla A queda de respaldo); panel «Ruido del aula» con el nivel en directo, el umbral y «Calibrar silencio» | Cambiar la puerta de volumen por CLAP (mismo evento `{ type: "student", speaking }`); zona de interés (§3.4); «no veo tu mano» (fallo 8) |
 | `gestures.js` | Iván | Con tests: posturas, movimiento de HELLO (`Track`), hold, histéresis y cooldown. Se han quitado los gestos del mando de la P2 | Calibrar `WAVE`, `THUMB_UP` y `LITTLE_UP` con la cámara |
 | `signs.js` | Iván (vocabulario: Keneth) | Vocabulario de la demo con reglas, con tests (§0.3) | k-NN (§3.1), si llega; HELLO lleva movimiento y un k-NN estático no lo distingue |
 | `speech.js` | Dante | Hecho, con tests: voz local preferida (Daniel; nunca las voces de efectos de macOS), `stop()`, watchdog y plan B con audios pregrabados (`?voz=audio` lo fuerza) | Probar en el portátil de la feria qué voz elige |
@@ -113,6 +113,9 @@ umbrales, en las constantes `WAVE`, `THUMB_UP` y `LITTLE_UP` de `gestures.js`.
   `image`, opcional);
   `createSignRecognizer().update({ right, left, t, aspect })` →
   `{ signs: [{ name, phrase, latencyMs }], progress: [{ hand, progress, name }] }`.
+- `volumen.js`: `createVolumeGate({ threshold, onMs, offMs })` → `{ threshold, setThreshold(v), update(level, t) → on, reset() }`.
+  Con él, `index.js` manda `{ type: "student", speaking }` a `state.js` (CLAP mandará el mismo evento).
+  Umbral inicial: `?umbral=` en la URL > `localStorage` («umbral») > `DEFAULT_THRESHOLD`, siempre dentro de `THRESHOLD_RANGE`.
 - `speech.js`: `initSpeech()` → voz (`{ name, lang, prerecorded? }`) o `null`; `speak(text)` → `true` si va a sonar;
   `stop()` la corta. `speech` (un `EventTarget`) emite `ttsStart` y `ttsEnd` con `detail.text`; `ttsEnd` sale
   siempre una vez por cada `ttsStart` (`detail.reason`: `end | stopped | error | watchdog`). Con ellos `state.js`
@@ -130,7 +133,7 @@ umbrales, en las constantes `WAVE`, `THUMB_UP` y `LITTLE_UP` de `gestures.js`.
 
 ### 0.6 Atajos del esqueleto (deuda conocida)
 
-- Sin CLAP, «habla un alumno» es **el volumen del micro** por encima de un umbral (`volumen.js`, `?umbral=` en la URL):
+- Sin CLAP, «habla un alumno» es **el volumen del micro** por encima de un umbral (`volumen.js`, ajustable en el panel «Ruido del aula»):
   no distingue la voz de una silla o del proyector. La tecla A sigue simulándolo como respaldo.
 - Aún no llega ningún evento `lowConfidence` a `state.js`: lo mandará el k-NN cuando dude.
 - **Bajar la mano demasiado pronto cancela la frase.** Tras HELLO lo natural es bajar la mano, pero la cuenta atrás
@@ -154,6 +157,21 @@ umbrales, en las constantes `WAVE`, `THUMB_UP` y `LITTLE_UP` de `gestures.js`.
 - No subir PDF, `.env` ni grabaciones de vídeo o audio de personas (para el k-NN se guardan landmarks, no
   imágenes). `.gitignore` ya excluye los PDF.
 - Si cambias un contrato, el vocabulario o el estado de un archivo, actualiza este §0 en el mismo commit.
+- Cada bloque de cambios se apunta en el registro de §0.8, también en el mismo commit.
+
+### 0.8 Registro de cambios
+
+Lo más reciente, arriba. Rama `integracion/signos-bsl-y-demo` (sin fusionar con `main`).
+
+- **14-dic · Bloque 2, umbral de ruido.** Panel «Ruido del aula»: nivel del micro en directo (azul = habla un alumno),
+  umbral con control deslizante logarítmico (0,005–0,2) y «Calibrar silencio (3 s)» (percentil 95 × 1,5). El umbral se
+  recuerda en el navegador; `?umbral=` manda sobre él. `setThreshold()` en `volumen.js`. Comprobado en Chrome con un
+  micro simulado; **falta probarlo con el ruido real del aula**.
+- **14-dic · Bloque 1, vocabulario BSL.** HELLO, GOOD, BAD y FINISHED con reglas, más los dos gestos propios (§0.3).
+  Fuera de `gestures.js` los gestos del mando de la P2 y sus tests. `assignHands()` reparte dos manos con la misma
+  etiqueta. El hold tolera perder una mano ≤ 250 ms. `signos/` fuera de git por la licencia; `server.mjs` sirve
+  `.jpeg`, `.jpg` y `.webp`. Audios regenerados. Con MediaPipe real solo se ha comprobado GOOD, sobre su ilustración;
+  **falta calibrar con la cámara**.
 
 ---
 

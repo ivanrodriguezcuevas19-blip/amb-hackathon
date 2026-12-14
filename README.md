@@ -44,8 +44,10 @@ node --test tests/*.test.mjs   # tests
 
    Antes de decirlo hay una cuenta atrás en ámbar: **bajar las manos** (o Esc) lo cancela, así que mantenlas arriba
    hasta el verde. Si alguien habla en el aula (o mantienes pulsada la tecla **A**), la frase espera en azul y se dice
-   cuando calla. El umbral de volumen se ajusta con `?umbral=0.05` en la URL, mirando el nivel del micro en
-   «Información técnica».
+   cuando calla.
+4. Ajusta el ruido en el panel «Ruido del aula»: con la clase en silencio, pulsa **«Calibrar silencio (3 s)»**, o mueve
+   el umbral a mano. La barra enseña el nivel del micro y se pone azul cuando cuenta como «habla un alumno». El umbral
+   se recuerda en ese navegador; `?umbral=0.05` en la URL manda sobre el guardado.
 
 Las ilustraciones de los signos son de british-sign.co.uk y **no están en el repositorio** (no tenemos permiso para
 redistribuirlas): cópialas a mano en `signos/`. Sin ellas la app funciona igual.
@@ -62,7 +64,7 @@ Si el móvil se queda cargando o dice «sin vibración», mira el §0.2 del plan
 |---|---|
 | `index.html`, `style.css`, `index.js` | La app del portátil: cámara, estado, fichas de signos y registro |
 | `gestures.js`, `signs.js` | Reconocimiento de signos (lógica pura, con tests) |
-| `volumen.js` | Segunda señal provisional: volumen del micro con histéresis → «habla un alumno» (con tests) |
+| `volumen.js` | Segunda señal provisional: volumen del micro con histéresis y umbral calibrable → «habla un alumno» (con tests) |
 | `state.js` | Máquina de estados: cuenta atrás, cancelación, espera si habla un alumno, watchdog (con tests) |
 | `speech.js`, `audio/` | Voz local en inglés para el alumnado; audios pregrabados de plan B (`node audio/generar.mjs`) |
 | `alerts.js`, `server.mjs`, `movil.html` | Avisos al profesor: destello en el portátil y vibración en el móvil |

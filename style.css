@@ -138,6 +138,39 @@ kbd { font: 600 0.85rem var(--font); border: 1px solid var(--ink-soft); border-r
 .side { display: grid; gap: 1.5rem; }
 .note { color: var(--ink-soft); font-size: 0.95rem; margin: -0.35rem 0 0.6rem; }
 
+/* Nivel del micro y umbral: misma escala logarítmica, así que la marca cae justo encima del tirador */
+.noise-bar {
+  position: relative;
+  height: 1rem;
+  margin: 0 8px; /* medio tirador del control nativo */
+  border-radius: 0.25rem;
+  background: var(--rule);
+  overflow: hidden;
+}
+.noise-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--ink-soft);
+  transform: scaleX(var(--level, 0));
+  transform-origin: left;
+}
+.noise-bar.on::before { background: var(--blue); }
+.noise-bar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--threshold, 0) * 100% - 1.5px);
+  width: 3px;
+  background: var(--ink);
+}
+.noise input { display: block; width: 100%; margin: 0.35rem 0; accent-color: var(--ink); }
+.noise input:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.noise-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.noise-row output { font-weight: 800; font-variant-numeric: tabular-nums; }
+.noise-status { color: var(--ink-soft); font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+
 /* Fichas de vocabulario: la frase en inglés manda; el gesto, debajo */
 .signs { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
 .signs li {

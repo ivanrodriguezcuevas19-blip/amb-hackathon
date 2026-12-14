@@ -18,7 +18,7 @@ import { assignHands } from "./gestures.js";
 import { speech, initSpeech, speak, stop as stopSpeech } from "./speech.js";
 import { alertTeacher } from "./alerts.js";
 import { createStateMachine, DEFAULTS } from "./state.js";
-import { createVolumeGate, rms, DEFAULT_THRESHOLD } from "./volumen.js";
+import { createVolumeGate, rms, pickThreshold, calibrateThreshold, toScale, fromScale } from "./volumen.js";
 
 const MEDIAPIPE_VERSION = "1.2.2"; // la misma que en el import de arriba
 const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`;
@@ -49,9 +49,16 @@ let lastSpoken = true; // si el último "speak" sonó de verdad (para el histori
 const recognizer = createSignRecognizer();
 const machine = createStateMachine();
 
-// Micro (segunda señal). ?umbral=0.05 en la URL cambia el umbral de volumen sin tocar el código.
-const gate = createVolumeGate({ threshold: Number(new URLSearchParams(location.search).get("umbral")) || DEFAULT_THRESHOLD });
+// Micro (segunda señal). Umbral: ?umbral= en la URL > el guardado en este navegador > el de por defecto.
+const THRESHOLD_KEY = "umbral";
+const CALIBRATION_MS = 3000;
+const gate = createVolumeGate({ threshold: pickThreshold(new URLSearchParams(location.search).get("umbral"), storedThreshold()) });
 const micLevelEl = document.querySelector("#micLevel");
+const noiseBarEl = document.querySelector("#noiseBar");
+const thresholdEl = document.querySelector("#threshold");
+const thresholdValueEl = document.querySelector("#thresholdValue");
+const btnCalibrate = document.querySelector("#btnCalibrate");
+let calibration = null; // { until, levels } mientras se mide el ruido de fondo
 let analyser = null;
 let micBuffer = null;
 let keyA = false; // respaldo: la tecla A sigue simulando que habla un alumno
@@ -186,16 +193,58 @@ function listen() {
     // encendería la puerta y avisaría de un alumno al acabar cada frase (fallo 3)
     if (view.micIgnored) gate.reset();
     else loud = gate.update(level, t);
+    calibrate(level, t, view.micIgnored);
+    noiseBarEl.style.setProperty("--level", toScale(level));
+    noiseBarEl.classList.toggle("on", loud);
     if (t - lastLevelShown > 250) {
       lastLevelShown = t;
-      micLevelEl.textContent = `Micro: nivel ${level.toFixed(3)} · umbral ${gate.threshold} (cámbialo con ?umbral=… en la URL) · ${
-        view.micIgnored ? "ignorado: habla la voz" : loud ? "SONIDO" : "silencio"
-      }`;
+      const status = calibration ? "midiendo el ruido de fondo, silencio" : view.micIgnored ? "ignorado: habla la voz" : loud ? "habla un alumno" : "silencio";
+      micLevelEl.textContent = `Micro ${formatLevel(level)} · ${status}`;
     }
   }
   const speaking = loud || keyA;
   // Se reenvía mientras no cuadre con state.js, que descarta el micro mientras habla la voz
   if (speaking !== view.studentSpeaking) run({ type: "student", speaking });
+}
+
+const formatLevel = (v) => v.toLocaleString("es-ES", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+
+// localStorage puede fallar (modo privado, datos del sitio bloqueados): entonces el umbral no se recuerda
+function storedThreshold() {
+  try {
+    return localStorage.getItem(THRESHOLD_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function showThreshold() {
+  thresholdEl.value = toScale(gate.threshold);
+  thresholdValueEl.textContent = formatLevel(gate.threshold);
+  thresholdEl.setAttribute("aria-valuetext", thresholdValueEl.textContent);
+  noiseBarEl.style.setProperty("--threshold", toScale(gate.threshold));
+}
+
+function setThreshold(v) {
+  gate.setThreshold(v);
+  showThreshold();
+  try {
+    localStorage.setItem(THRESHOLD_KEY, v);
+  } catch (error) {
+    console.warn("No se pudo guardar el umbral:", error.message);
+  }
+}
+
+// Junta niveles durante CALIBRATION_MS seguidos; si suena nuestra voz, empieza de nuevo
+function calibrate(level, t, micIgnored) {
+  if (!calibration) return;
+  if (micIgnored) calibration = { until: t + CALIBRATION_MS, levels: [] };
+  else if (t < calibration.until) calibration.levels.push(level);
+  else {
+    setThreshold(calibrateThreshold(calibration.levels));
+    calibration = null;
+    btnCalibrate.disabled = false;
+  }
 }
 
 async function startMic(audioCtx) {
@@ -207,6 +256,7 @@ async function startMic(audioCtx) {
   analyser.fftSize = 2048; // ~43 ms de audio por lectura
   micBuffer = new Float32Array(analyser.fftSize);
   audioCtx.createMediaStreamSource(stream).connect(analyser);
+  btnCalibrate.disabled = false;
 }
 
 function recognize(result) {
@@ -286,6 +336,13 @@ speech.addEventListener("ttsEnd", () => run({ type: "ttsEnd" }));
 btnCancel.addEventListener("click", () => run({ type: "cancel" }));
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") run({ type: "cancel" });
+});
+
+showThreshold();
+thresholdEl.addEventListener("input", () => setThreshold(fromScale(Number(thresholdEl.value))));
+btnCalibrate.addEventListener("click", () => {
+  btnCalibrate.disabled = true;
+  calibration = { until: performance.now() + CALIBRATION_MS, levels: [] };
 });
 
 // Respaldo si el micro falla o el aula es muy ruidosa: mantener pulsada la tecla A simula que habla un alumno

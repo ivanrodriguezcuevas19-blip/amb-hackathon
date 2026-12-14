@@ -38,6 +38,19 @@
 
       <aside class="side">
         <section>
+          <h2>Ruido del aula</h2>
+          <div class="noise">
+            <div id="noiseBar" class="noise-bar" aria-hidden="true"></div>
+            <input id="threshold" type="range" min="0" max="1" step="0.005" aria-labelledby="thresholdLabel" />
+            <p class="noise-row">
+              <span><span id="thresholdLabel">Umbral de ruido</span>: <output id="thresholdValue" for="threshold"></output></span>
+              <button id="btnCalibrate" class="secondary" disabled>Calibrar silencio (3 s)</button>
+            </p>
+            <p class="noise-status" id="micLevel">Micro apagado: se activa con la cámara.</p>
+          </div>
+        </section>
+
+        <section>
           <h2>Signos</h2>
           <p class="note">Mantén el signo medio segundo.</p>
           <ul id="signs" class="signs"></ul>
@@ -64,8 +77,8 @@
         <details class="tech">
           <summary>Información técnica</summary>
           <pre id="env"></pre>
-          <p class="note" id="micLevel">Micro: se activa con la cámara.</p>
-          <p class="note">Provisional, hasta CLAP: «habla un alumno» = volumen del micro por encima del umbral.
+          <p class="note">Provisional, hasta CLAP: «habla un alumno» = volumen del micro por encima del umbral
+            (también con <code>?umbral=0.05</code> en la URL, que manda sobre el guardado).
             Respaldo: mantén pulsada la tecla <kbd>A</kbd>.</p>
         </details>
       </aside>
