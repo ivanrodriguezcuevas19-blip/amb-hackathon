@@ -163,7 +163,7 @@ umbrales, en las constantes `WAVE`, `THUMB_UP` y `LITTLE_UP` de `gestures.js`.
 
 ### 0.8 Registro de cambios
 
-Lo más reciente, arriba. Rama `integracion/signos-bsl-y-demo` (sin fusionar con `main`).
+Lo más reciente, arriba. Rama `integracion/signos-bsl-y-demo`, fusionada con `main` el 14-dic.
 
 - **14-dic · Bloque 3, interfaz de la demo.** Fichas con ilustración, gesto, frase, origen y tecla; barra de «manteniendo»
   y, al reconocerse, ficha en verde con la latencia (**sin %**: las reglas no dan una confianza real; con k-NN saldrá de
