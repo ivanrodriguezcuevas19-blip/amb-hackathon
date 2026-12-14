@@ -3,10 +3,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import net from "node:net";
+import os from "node:os";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { createServer } from "../server.mjs";
 
-async function start() {
-  const server = createServer();
+async function start(options) {
+  const server = createServer(options);
   await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
   return { server, base: `http://127.0.0.1:${server.address().port}` };
 }
@@ -97,4 +100,18 @@ test("sirve la app pero no ficheros ocultos ni de fuera de la carpeta", async ()
     assert.equal((await fetch(base + path)).status, 404, path);
   }
   server.close();
+});
+
+test("sirve las ilustraciones de los signos (.png, .jpeg y .webp) con su tipo; si faltan, 404", async () => {
+  const root = mkdtempSync(join(os.tmpdir(), "signos-")); // signos/ no está en git
+  const { server, base } = await start({ root });
+  for (const type of ["png", "jpeg", "webp"]) {
+    writeFileSync(join(root, `x.${type}`), "x");
+    const res = await fetch(`${base}/x.${type}`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("content-type"), `image/${type}`);
+  }
+  assert.equal((await fetch(`${base}/no-esta.png`)).status, 404);
+  server.close();
+  rmSync(root, { recursive: true });
 });

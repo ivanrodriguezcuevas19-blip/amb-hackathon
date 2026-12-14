@@ -4,9 +4,10 @@ Hackathon de Inteligencia Ambiental. Un **profesor sordo de inglés** hace un si
 navegador lo reconoce con la cámara y lo dice **en voz alta y en inglés** a su alumnado. A él le avisa por un
 canal que percibe sin mirar ni oír: **vibración en su móvil** y un destello de color en el portátil.
 
-> **Estado: esqueleto.** La cadena funciona de punta a punta, con cuenta atrás y cancelación, pero los dos
-> signos son provisionales (gestos de la práctica anterior, todavía no son LSE). La segunda señal (sonido del aula)
-> es de momento el **volumen del micro**; falta CLAP para distinguir la voz del ruido.
+> **Estado:** la cadena funciona de punta a punta, con cuenta atrás y cancelación. El profesor es británico: cuatro
+> signos son de la **BSL** (British Sign Language), simplificados, y dos son gestos propios (§0.3 del plan). Falta
+> calibrar los umbrales con la cámara. La segunda señal (sonido del aula) es de momento el **volumen del micro**;
+> falta CLAP para distinguir la voz del ruido.
 
 ## Plan de trabajo
 
@@ -30,11 +31,24 @@ node --test tests/*.test.mjs   # tests
 1. En el Mac, abre **http://localhost:8000** y pulsa «Activar cámara».
 2. Para el móvil (Android): activa su punto de acceso, conecta el Mac a él y abre en Chrome del móvil la URL
    «Móvil (mismo hotspot)» que imprime el servidor. Toca «Activar avisos».
-3. Signos provisionales, mantenidos medio segundo: **manos cruzadas en X** dice «Silence, please.» y
-   **T de tiempo muerto** dice «Let's take a break.». Antes de decirlo hay una cuenta atrás en ámbar:
-   **bajar las manos** (o Esc) lo cancela. Si alguien habla en el aula (o mantienes pulsada la tecla **A**), la
-   frase espera en azul y se dice cuando calla. El umbral de volumen se ajusta con `?umbral=0.05` en la URL,
-   mirando el nivel del micro en «Información técnica».
+3. Haz un signo:
+
+   | Signo | Gesto | Dice |
+   |---|---|---|
+   | HELLO (BSL) | Saluda de lado a lado con una mano abierta, en alto | «Good morning, everyone!» |
+   | GOOD (BSL) | Pulgar arriba con una sola mano, 0,7 s | «Well done!» |
+   | BAD (BSL) | Puño con el meñique arriba, 0,5 s | «Not quite, try again.» |
+   | FINISHED (BSL) | Los dos pulgares arriba, 0,5 s | «Time's up, pens down.» |
+   | Gesto propio | Manos cruzadas en X, 0,5 s | «Silence, please.» |
+   | Gesto propio | T de tiempo muerto, 0,5 s | «Let's take a break.» |
+
+   Antes de decirlo hay una cuenta atrás en ámbar: **bajar las manos** (o Esc) lo cancela, así que mantenlas arriba
+   hasta el verde. Si alguien habla en el aula (o mantienes pulsada la tecla **A**), la frase espera en azul y se dice
+   cuando calla. El umbral de volumen se ajusta con `?umbral=0.05` en la URL, mirando el nivel del micro en
+   «Información técnica».
+
+Las ilustraciones de los signos son de british-sign.co.uk y **no están en el repositorio** (no tenemos permiso para
+redistribuirlas): cópialas a mano en `signos/`. Sin ellas la app funciona igual.
 
 Si el móvil se queda cargando o dice «sin vibración», mira el §0.2 del plan.
 

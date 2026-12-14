@@ -3,3 +3,5 @@
 .env
 .tmp/
 node_modules/
+# Ilustraciones de british-sign.co.uk: sin permiso para redistribuirlas; cada portátil tiene su copia
+signos/

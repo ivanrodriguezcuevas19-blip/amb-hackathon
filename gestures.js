@@ -1,9 +1,9 @@
-// gestures.js — De los 21 puntos de la mano a los gestos del mando.
+// gestures.js — De los 21 puntos de la mano a los signos (posturas, movimiento y defensas).
 //
-// Este módulo no usa el DOM ni MediaPipe: recibe las manos que devuelve
-// findHand() ({ landmarks, world }) y el instante, y devuelve qué acciones
-// hay que ejecutar. Así se puede probar con Node (tests/gestures.test.mjs)
-// con manos sintéticas, sin cámara.
+// Este módulo no usa el DOM ni MediaPipe: recibe las manos que devuelve assignHands()
+// ({ landmarks, world }) y el instante, y devuelve qué gestos se han reconocido. Así se
+// puede probar con Node (tests/gestures.test.mjs) con manos sintéticas, sin cámara.
+// Viene de la P2; los gestos del mando (activación, puño, deslizar, volumen) se quitaron.
 //
 // Recordatorio de coordenadas (Tutorial 4):
 //  - landmarks: x e y normalizadas (0–1) en la imagen QUE RECIBE EL MODELO, que
@@ -55,42 +55,20 @@ export const DEFAULTS = {
   // "Dedos hacia arriba": componente vertical del vector muñeca→MCP del corazón en la
   // imagen (1 = vertical hacia arriba, 0 = horizontal). 0,6 ≈ hasta unos 53° de inclinación.
   fingersUpMin: 0.6,
-  // Palma hacia la cámara: componente z de la normal de la palma (con signo según la mano).
-  palmFacingMin: 0.5,
-
-  activation: {
-    holdMs: 1000, // palma quieta durante 1 s
-    windowMs: 5000, // el mando escucha 5 s (se renuevan con cada orden)
-    stillWindowMs: 300, // "quieta": en los últimos 300 ms...
-    stillMaxMove: 0.35, // ...la muñeca se mueve menos de 0,35 tamaños de mano
-  },
   hold: {
-    closeMs: 700, // cerrar oculta el vídeo: más exigente que el resto
-    staticMs: 500, // resto de gestos estáticos (los gestos propios)
+    staticMs: 500, // gestos estáticos que no fijan su holdMs
   },
-  cooldownMs: 800, // tras cada orden se ignoran gestos durante 0,8 s
-  swipe: {
-    windowMs: 600, // el desplazamiento se mide en los últimos 600 ms
-    minDist: 1.0, // al menos 1 tamaño de mano en horizontal (≈ 15–20 cm reales)
-    dominance: 1.5, // y al menos 1,5 veces más en horizontal que en vertical
-    seekSeconds: 10, // cada gesto avanza o retrocede 10 s
-  },
-  volume: {
-    windowMs: 600,
-    minDist: 0.7, // al menos 0,7 tamaños de mano en vertical
-    dominance: 1.5,
-    step: 0.1, // cada gesto sube o baja el volumen un 10 %
-  },
+  cooldownMs: 800, // tras cada gesto se ignoran los demás durante 0,8 s
   // Al mover la mano rápido, el desenfoque hace que MediaPipe pierda los dedos durante
   // unos fotogramas y la postura deja de reconocerse. La trayectoria no se borra hasta
   // que la postura falta más de gapMs: así un gesto rápido no se corta a medias.
   gapMs: 250,
 };
 
-// Versiones para la evaluación. "Sin defensas" = solo los gestos.
+// "Sin defensas" = solo los gestos (para enseñar el problema de Midas).
 export const VERSIONS = {
-  final: { activation: true, hold: true, hysteresis: true, cooldown: true, feedback: true },
-  sinDefensas: { activation: false, hold: false, hysteresis: false, cooldown: false, feedback: false },
+  final: { hold: true, hysteresis: true, cooldown: true, feedback: true },
+  sinDefensas: { hold: false, hysteresis: false, cooldown: false, feedback: false },
 };
 
 // ---------------------------------------------------------------------------
@@ -141,8 +119,7 @@ export function palmNormal(world) {
 // Con la imagen sin voltear, en la mano IZQUIERDA con la palma a la cámara el índice
 // queda a la izquierda del meñique en la imagen, y el producto da z > 0; en la
 // DERECHA es al revés. Por eso el signo depende de la mano.
-// ⚠ Comprobado con geometría y tests; verificadlo con vuestra cámara en el panel de
-// depuración ("palma→cámara") antes de fiarse del umbral.
+// ⚠ Comprobado con geometría y tests; verificadlo con vuestra cámara antes de fiarse del umbral.
 export function palmFacing(world, handName) {
   const nz = palmNormal(world).z;
   return handName === "Left" ? nz : -nz;
@@ -270,7 +247,6 @@ export class HandShape {
       up,
       facing,
       wrist: landmarks[LM.WRIST],
-      indexTip: landmarks[LM.INDEX_TIP],
       size2d: handSize2D(landmarks, aspect),
       landmarks,
       world,
@@ -279,10 +255,9 @@ export class HandShape {
 }
 
 // ¿Se tocan las dos manos? (algún punto clave de una a menos de maxSizes tamaños de
-// mano de algún punto de la otra). Se usa para que, mientras se hace un gesto de dos
-// manos (T o X), la mano derecha abierta no cuente como activación ni como avanzar.
-// No basta con mirar las muñecas: en la T se tocan las puntas de los dedos y las
-// muñecas quedan lejos.
+// mano de algún punto de la otra). Se usa para que colocar las manos en T o en X no cuente
+// como un saludo. No basta con mirar las muñecas: en la T se tocan las puntas de los dedos
+// y las muñecas quedan lejos.
 const CONTACT_POINTS = [0, 4, 5, 8, 9, 12, 13, 16, 17, 20];
 
 export function handsTogether(R, L, maxSizes = 0.6) {
@@ -312,32 +287,16 @@ export class Track {
   clear() {
     this.points = [];
   }
-  // Desplazamiento entre el punto más antiguo de la ventana y el último, dividido por
-  // el tamaño medio de la mano en la ventana (para que no dependa de la distancia).
-  displacement(t, windowMs, aspect) {
-    const pts = this.points.filter((p) => t - p.t <= windowMs);
-    if (pts.length < 2) return null;
-    const first = pts[0];
-    const last = pts[pts.length - 1];
-    const size = pts.reduce((s, p) => s + p.size, 0) / pts.length || 1;
-    return {
-      dx: ((last.x - first.x) * aspect) / size,
-      dy: (last.y - first.y) / size,
-      since: first.t,
-    };
-  }
 }
 
 // ---------------------------------------------------------------------------
-// 7. El mando: gestos + defensas contra el problema de Midas
+// 7. El reconocedor: gestos + defensas contra el problema de Midas
 // ---------------------------------------------------------------------------
-// Acciones que devuelve update():
-//   { type: "activar" }
-//   { type: "seek", value: ±segundos }        avanzar / retroceder
-//   { type: "volume", value: ±delta }         subir / bajar volumen
-//   { type: "close" }                         cerrar el vídeo
-//   { type: "custom", name, action }          gestos propios (sección 8)
-// Cada acción lleva latencyMs: tiempo desde que empezó el gesto hasta que se dispara.
+// customGestures: [{ name, holdMs, test }] si es estático; [{ name, pose, motion }] si lleva movimiento
+//   test(R, L) → ¿están las manos en la postura?
+//   pose(H, other) → ¿cuenta esta mano para la trayectoria?  motion(track, t, aspect) → { turns, progress, since }
+// update() devuelve { actions: [{ name, latencyMs }], feedback: [{ hand, progress, name }] }.
+// latencyMs: tiempo desde que empezó el gesto hasta que se reconoce.
 export class GestureController {
   constructor({ defenses = VERSIONS.final, params = {}, customGestures = [] } = {}) {
     this.params = mergeDeep(structuredClone(DEFAULTS), params);
@@ -352,20 +311,11 @@ export class GestureController {
   }
 
   reset() {
-    this.activeUntil = -Infinity;
     this.cooldownUntil = -Infinity;
-    this.activation = { since: null, fired: false, track: new Track() };
-    this.statics = {}; // estado de cada gesto estático: { since, fired }
-    this.swipeTrack = new Track();
-    this.volumeTrack = new Track();
-    this.lostAt = { swipe: null, volume: null };
-    this.debug = { swipe: null, volume: null };
+    this.statics = {}; // estado de cada gesto: { since, fired }
+    this.tracks = {}; // trayectoria de cada gesto con movimiento y mano: { track, lostAt }
     this.shapes.Right.reset();
     this.shapes.Left.reset();
-  }
-
-  isActive(t) {
-    return !this.defenses.activation || t < this.activeUntil;
   }
 
   // right/left: { landmarks, world } o null. t: ms (performance.now()). aspect: ancho/alto.
@@ -373,169 +323,96 @@ export class GestureController {
     const p = this.params;
     const d = this.defenses;
     const actions = [];
-    const feedback = []; // anillos de progreso para dibujar: { hand, progress, kind }
+    const feedback = []; // anillos de progreso para dibujar
 
     const R = right ? this.shapes.Right.update(right, aspect, d.hysteresis) : null;
     const L = left ? this.shapes.Left.update(left, aspect, d.hysteresis) : null;
     if (!right) this.shapes.Right.reset();
     if (!left) this.shapes.Left.reset();
 
-    // Mientras las dos manos estén juntas (gestos propios de dos manos), la derecha no
-    // cuenta para la activación ni para avanzar
-    const together = handsTogether(R, L);
-    const R1 = together ? null : R;
-
-    // --- 7.1 Gesto de activación: palma derecha abierta, hacia la cámara y quieta 1 s
-    if (d.activation) this.#activation(R1, t, actions, feedback);
-
-    const canAct = this.isActive(t) && (!d.cooldown || t >= this.cooldownUntil);
-    const fire = (action) => {
-      actions.push(action);
-      if (d.cooldown) this.cooldownUntil = t + p.cooldownMs;
-      if (d.activation) this.activeUntil = t + p.activation.windowMs; // cada orden renueva la escucha
-    };
-
-    // --- 7.2 Cerrar: puño con la derecha (estático, el más exigente: oculta el vídeo)
-    const close = this.#static("close", R?.pose === "fist", d.hold ? p.hold.closeMs : 0, t, canAct);
-    if (close.fire) fire({ type: "close", latencyMs: close.latencyMs });
-    if (close.progress !== null && d.feedback && canAct) feedback.push({ hand: R, progress: close.progress, kind: "close" });
-
-    // --- 7.3 Avanzar / retroceder: mano derecha abierta (en el enunciado, de canto: palma
-    // mirando de lado) que se desplaza en horizontal. No se exige orientación de la palma:
-    // la forma "abierta" se mide en 3D y vale de canto o de frente. La activación, en cambio,
-    // sí pide la palma de frente, así que la mano de canto del swipe no activa el mando.
-    // Solo se acumula trayectoria mientras se puede actuar: así el movimiento de vuelta
-    // tras un gesto (que cae en el tiempo de espera) no cuenta como gesto contrario.
-    this.#follow("swipe", this.swipeTrack, R1?.pose === "open" && canAct, t, () => [R.wrist.x, R.wrist.y, R.size2d]);
-    if (canAct) {
-      const m = this.swipeTrack.displacement(t, p.swipe.windowMs, aspect);
-      this.debug.swipe = m;
-      if (m && Math.abs(m.dx) >= p.swipe.minDist && Math.abs(m.dx) >= p.swipe.dominance * Math.abs(m.dy)) {
-        // ESPEJO: la imagen que recibe el modelo no está volteada. Si la persona mueve la
-        // mano hacia SU derecha (que en la vista en espejo también se ve hacia la derecha),
-        // en los datos x DISMINUYE. Por eso dx < 0 es avanzar.
-        const seconds = m.dx < 0 ? p.swipe.seekSeconds : -p.swipe.seekSeconds;
-        fire({ type: "seek", value: seconds, latencyMs: t - m.since });
-        this.swipeTrack.clear(); // el siguiente gesto empieza de cero
-      }
-    }
-
-    // --- 7.4 Volumen: índice derecho extendido (en el enunciado, en horizontal apuntando a la
-    // mano izquierda; no se exige dirección, solo que sea el único dedo estirado) + palma
-    // izquierda abierta hacia la cámara; mover la derecha arriba o abajo
-    const volumePose = R?.pose === "point" && L?.pose === "open" && L.facing >= p.palmFacingMin;
-    this.#follow("volume", this.volumeTrack, volumePose && canAct, t, () => [R.indexTip.x, R.indexTip.y, R.size2d]);
-    if (canAct) {
-      const m = this.volumeTrack.displacement(t, p.volume.windowMs, aspect);
-      this.debug.volume = m;
-      if (m && Math.abs(m.dy) >= p.volume.minDist && Math.abs(m.dy) >= p.volume.dominance * Math.abs(m.dx)) {
-        // y crece hacia abajo: dy < 0 es subir la mano
-        fire({ type: "volume", value: m.dy < 0 ? p.volume.step : -p.volume.step, latencyMs: t - m.since });
-        this.volumeTrack.clear();
-      }
-    }
-
-    // --- 7.5 Gestos propios (estáticos), definidos tras la elicitación
     for (const g of this.customGestures) {
-      const st = this.#static(g.name, Boolean(g.test(R, L)), d.hold ? g.holdMs ?? p.hold.staticMs : 0, t, canAct);
-      if (st.fire) fire({ type: "custom", name: g.name, action: g.action, latencyMs: st.latencyMs });
-      if (st.progress !== null && d.feedback && canAct) feedback.push({ hand: R ?? L, progress: st.progress, kind: g.name });
+      const canAct = !d.cooldown || t >= this.cooldownUntil;
+      const st = g.motion
+        ? this.#motion(g, R, L, t, aspect, canAct)
+        : this.#static(g.name, Boolean(g.test(R, L)), d.hold ? g.holdMs ?? p.hold.staticMs : 0, t, canAct);
+      if (st.fire) {
+        actions.push({ name: g.name, latencyMs: st.latencyMs });
+        if (d.cooldown) this.cooldownUntil = t + p.cooldownMs;
+      }
+      if (st.progress !== null && d.feedback && canAct) feedback.push({ hand: st.hand ?? R ?? L, progress: st.progress, name: g.name });
     }
-
-    return {
-      actions,
-      feedback,
-      mode: {
-        active: this.isActive(t),
-        always: !d.activation,
-        remainingMs: d.activation ? Math.max(0, this.activeUntil - t) : Infinity,
-        cooling: d.cooldown && t < this.cooldownUntil,
-        activationProgress: this.activation.since !== null && !this.activation.fired
-          ? Math.min(1, (t - this.activation.since) / p.activation.holdMs)
-          : null,
-      },
-      hands: { R, L },
-      debug: this.debug,
-    };
+    return { actions, feedback };
   }
 
-  // Sigue una trayectoria mientras se cumple la postura; si la postura falta, espera
-  // gapMs antes de borrarla (tolerancia a fotogramas perdidos por el desenfoque).
-  #follow(key, track, present, t, point) {
-    if (present) {
-      this.lostAt[key] = null;
-      const [x, y, size] = point();
-      track.push(t, x, y, size);
+  // Sigue la base del dedo corazón mientras se cumple la postura; si la postura falta, espera
+  // gapMs antes de borrar la trayectoria (tolerancia a fotogramas perdidos por el desenfoque).
+  #follow(key, hand, t) {
+    const s = (this.tracks[key] ??= { track: new Track(), lostAt: null });
+    if (hand) {
+      s.lostAt = null;
+      const { x, y } = hand.landmarks[LM.MIDDLE_MCP];
+      s.track.push(t, x, y, hand.size2d);
     } else {
-      this.lostAt[key] ??= t;
-      if (t - this.lostAt[key] > this.params.gapMs) track.clear();
+      s.lostAt ??= t;
+      if (t - s.lostAt > this.params.gapMs) s.track.clear();
     }
+    return s.track;
+  }
+
+  // Gesto con movimiento: no lleva hold, el propio movimiento ya dura. Se dispara una vez y no se
+  // rearma hasta que la mano deja de oscilar (turns = 0): seguir saludando no repite la frase.
+  #motion(g, R, L, t, aspect, canAct) {
+    const s = (this.statics[g.name] ??= { fired: false });
+    const together = handsTogether(R, L);
+    const [a, b] = [[R, L, "R"], [L, R, "L"]].map(([hand, other, side]) => {
+      const present = hand && !together && g.pose(hand, other);
+      return { hand, ...g.motion(this.#follow(`${g.name}${side}`, present ? hand : null, t), t, aspect) };
+    });
+    const m = b.turns > a.turns ? b : a;
+    if (!m.turns) s.fired = false;
+    // Sin la mano delante no se dispara, aunque la trayectoria siga viva durante gapMs
+    if (!m.hand || !m.turns || s.fired || !canAct) return { fire: false, progress: null };
+    if (m.progress < 1) return { fire: false, progress: m.progress, hand: m.hand };
+    s.fired = true;
+    return { fire: true, latencyMs: t - m.since, progress: null };
   }
 
   // Gesto estático con tiempo de mantenimiento ("varios fotogramas") y disparo único:
   // se dispara una vez al completar holdMs y no vuelve a dispararse hasta que la
-  // postura se suelta (rearme). Sin la defensa, holdMs = 0: primer fotograma.
+  // postura se suelta más de gapMs (rearme): perder una mano un fotograma no reinicia ni repite.
+  // Sin la defensa, holdMs = 0: primer fotograma y sin tolerancia.
   #static(name, present, holdMs, t, canAct) {
-    const s = (this.statics[name] ??= { since: null, fired: false });
+    const s = (this.statics[name] ??= { since: null, fired: false, lostAt: null });
     if (!present) {
-      s.since = null;
-      s.fired = false;
+      s.lostAt ??= t;
+      if (!this.defenses.hold || t - s.lostAt > this.params.gapMs) {
+        s.since = null;
+        s.fired = false;
+      }
       return { fire: false, progress: null };
     }
+    s.lostAt = null;
     if (!canAct) {
-      // El tiempo de mantener solo cuenta mientras el mando escucha: si no, un gesto
-      // mantenido desde antes de activar se dispararía nada más activarse.
-      s.since = null;
+      s.since = null; // el tiempo de mantener no cuenta durante el cooldown
       return { fire: false, progress: null };
     }
     s.since ??= t;
     const progress = holdMs > 0 ? Math.min(1, (t - s.since) / holdMs) : 1;
-    if (!s.fired && progress >= 1 && canAct) {
+    if (!s.fired && progress >= 1) {
       s.fired = true;
       return { fire: true, latencyMs: t - s.since, progress: null };
     }
     return { fire: false, progress: s.fired ? null : progress };
   }
-
-  #activation(R, t, actions, feedback) {
-    const p = this.params.activation;
-    const a = this.activation;
-    const candidate = R?.pose === "open" && R.facing >= this.params.palmFacingMin;
-    if (!candidate) {
-      a.since = null;
-      a.fired = false;
-      a.track.clear();
-      return;
-    }
-    a.track.push(t, R.wrist.x, R.wrist.y, R.size2d);
-    const m = a.track.displacement(t, p.stillWindowMs, 1);
-    const still = !m || Math.hypot(m.dx, m.dy) <= p.stillMaxMove;
-    if (!still) {
-      a.since = null; // se ha movido: vuelve a empezar (p. ej. al hacer el gesto de avanzar)
-      return;
-    }
-    a.since ??= t;
-    if (a.fired) {
-      this.activeUntil = Math.max(this.activeUntil, t + p.windowMs); // mientras se mantenga, sigue activo
-      return;
-    }
-    const progress = Math.min(1, (t - a.since) / p.holdMs);
-    if (this.defenses.feedback) feedback.push({ hand: R, progress, kind: "activation" });
-    if (progress >= 1) {
-      a.fired = true;
-      this.activeUntil = t + p.windowMs;
-      actions.push({ type: "activar", latencyMs: t - a.since });
-    }
-  }
 }
 
 // ---------------------------------------------------------------------------
-// 8. Gestos propios (elegidos en la mini elicitación)
+// 8. Gestos propios de la P2 (elegidos en la mini elicitación; no son BSL)
 // ---------------------------------------------------------------------------
 // Ambos son de dos manos y no dependen de qué mano MediaPipe etiqueta como izquierda
 // o derecha: se prueban las dos combinaciones.
 
-// PAUSAR · "T" (tiempo muerto): una mano horizontal y la otra vertical, con la punta
+// DESCANSO · "T" (tiempo muerto): una mano horizontal y la otra vertical, con la punta
 // de los dedos de la vertical tocando la horizontal.
 export const TIMEOUT = {
   horizontalMax: 0.45, // |componente vertical| ≤ 0,45 → como mucho ~27° de inclinación
@@ -554,7 +431,7 @@ export function isTimeOut(R, L, p = TIMEOUT) {
   return false;
 }
 
-// SILENCIAR · "X": las dos manos abiertas, muñecas juntas y dedos inclinados hacia
+// SILENCIO · "X": las dos manos abiertas, muñecas juntas y dedos inclinados hacia
 // lados opuestos (las puntas se separan mucho más que las muñecas).
 export const CROSS = {
   tiltMin: 0.35, // componente horizontal de la dirección ≥ 0,35 → inclinadas ≥ ~20°
@@ -572,6 +449,100 @@ export function isCrossed(R, L, p = CROSS) {
   const wrists = imageDistance(R.wrist, L.wrist, R.aspect) / size;
   const tips = imageDistance(R.landmarks[LM.MIDDLE_TIP], L.landmarks[LM.MIDDLE_TIP], R.aspect) / size;
   return wrists <= p.wristsMax && tips - wrists >= p.spreadMin;
+}
+
+// ---------------------------------------------------------------------------
+// 9. Signos de la BSL (british-sign.co.uk). Umbrales iniciales: calibrar con la cámara.
+// ---------------------------------------------------------------------------
+// HELLO: mano abierta junto a la cabeza, moviéndose de lado a lado. Sin puntos de la cara,
+// «junto a la cabeza» se aproxima por «parte alta de la imagen».
+export const WAVE = {
+  palmFacingMin: 0.5, // palma hacia la cámara (componente z de su normal)
+  wristMaxY: 0.55, // la muñeca, en la parte alta de la imagen (0 = arriba, 1 = abajo)
+  windowMs: 1200, // la oscilación se mide en los últimos 1,2 s
+  minTurns: 2, // cambios de sentido
+  minSwing: 0.3, // cada tramo, al menos 0,3 tamaños de mano en horizontal
+};
+
+// Una sola mano: gesticular con las dos manos abiertas no es saludar
+export function isWavePose(H, other, p = WAVE) {
+  return H.pose === "open" && H.facing >= p.palmFacingMin && H.wrist.y <= p.wristMaxY && other?.pose !== "open";
+}
+
+// Cambios de sentido horizontales de la trayectoria. Un tramo solo cuenta si recorre minSwing:
+// así el temblor de la mano no suma. since: cuándo empezó el primer tramo.
+export function waveMotion(track, t, aspect, p = WAVE) {
+  const pts = track.points.filter((q) => t - q.t <= p.windowMs);
+  if (!pts.length) return { turns: 0, progress: 0, since: null };
+  const min = (p.minSwing * pts.reduce((s, q) => s + q.size, 0)) / pts.length / aspect; // en unidades de x
+  let lo = pts[0];
+  let hi = pts[0];
+  let dir = 0; // 0 = todavía ningún tramo; ±1 = sentido del tramo en curso
+  let turns = 0;
+  let since = null;
+  for (const q of pts) {
+    if (q.x < lo.x) lo = q;
+    if (q.x > hi.x) hi = q;
+    if (dir <= 0 && q.x - lo.x >= min) {
+      if (dir) turns++;
+      since ??= lo.t;
+      dir = 1;
+      hi = q;
+    } else if (dir >= 0 && hi.x - q.x >= min) {
+      if (dir) turns++;
+      since ??= hi.t;
+      dir = -1;
+      lo = q;
+    }
+  }
+  return { turns, progress: Math.min(1, turns / p.minTurns), since };
+}
+
+// Pulgar arriba: los cuatro dedos doblados y la punta del pulgar claramente por encima de todos ellos.
+// En coordenadas world, para que no dependa de que la mano apunte de lado o hacia la cámara.
+export const THUMB_UP = {
+  riseMin: 0.3, // la punta sobresale al menos 0,3 tamaños de mano
+};
+
+export function isThumbUp(H, p = THUMB_UP) {
+  if (!H || !Object.values(H.fold).every(Boolean)) return false;
+  const top = Math.min(...H.world.slice(LM.INDEX_MCP).map((q) => q.y)); // y crece hacia abajo
+  return (top - H.world[LM.THUMB_TIP].y) / handSize(H.world) >= p.riseMin;
+}
+
+// GOOD: pulgar arriba con UNA mano (en BSL también vale con dos, pero eso aquí es FINISH)
+export const isGood = (R, L) => isThumbUp(R) !== isThumbUp(L);
+
+// FINISH: los dos pulgares arriba
+export const isFinish = (R, L) => isThumbUp(R) && isThumbUp(L);
+
+// BAD: puño con el meñique hacia arriba. Al anular solo se le pide no estar extendido: sube con el meñique.
+export const LITTLE_UP = {
+  upMin: 0.6, // componente vertical de la dirección del meñique ≥ 0,6 → hasta ~53° de inclinación
+};
+
+export function isLittleUp(H, p = LITTLE_UP) {
+  if (!H || !H.fold.index || !H.fold.middle || H.ext.ring || !H.ext.pinky || !H.thumbFolded) return false;
+  const base = H.world[LM.PINKY_MCP];
+  const tip = H.world[LM.PINKY_TIP];
+  return (base.y - tip.y) / (dist3(base, tip) || 1) >= p.upMin;
+}
+
+export const isBad = (R, L) => isLittleUp(R) || isLittleUp(L);
+
+// ---------------------------------------------------------------------------
+// 10. Del resultado de MediaPipe a { right, left }
+// ---------------------------------------------------------------------------
+// A veces etiqueta las dos manos igual (p. ej. con dos puños): entonces se reparten por posición, para no
+// perder una y confundir FINISH con GOOD. Sin espejo, la mano derecha de la persona queda a la izquierda (x menor).
+export function assignHands({ landmarks, worldLandmarks, handedness }) {
+  const hands = landmarks.map((points, i) => ({ landmarks: points, world: worldLandmarks[i], name: handedness[i][0].categoryName }));
+  if (hands.length === 2 && hands[0].name === hands[1].name) {
+    hands.sort((a, b) => a.landmarks[LM.WRIST].x - b.landmarks[LM.WRIST].x);
+    return { right: hands[0], left: hands[1] };
+  }
+  const find = (name) => hands.find((h) => h.name === name) ?? null;
+  return { right: find("Right"), left: find("Left") };
 }
 
 function mergeDeep(target, source) {

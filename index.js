@@ -14,6 +14,7 @@ import {
   DrawingUtils,
 } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.2/vision_bundle.mjs";
 import { SIGNS, createSignRecognizer } from "./signs.js";
+import { assignHands } from "./gestures.js";
 import { speech, initSpeech, speak, stop as stopSpeech } from "./speech.js";
 import { alertTeacher } from "./alerts.js";
 import { createStateMachine, DEFAULTS } from "./state.js";
@@ -79,7 +80,7 @@ function render() {
   else if (v.state === "speaking") setState("speaking", "Diciendo en voz alta", v.phrase);
   else if (v.state === "notUnderstood") setState("notUnderstood", "No te he entendido: repite el signo");
   else if (!voice) setState("warn", "No hay voz local en inglés: los signos no se dirán en voz alta");
-  else if (holding) setState("holding", "Mantén el signo…", phraseOf(holding));
+  else if (holding) setState("holding", "Sigue con el signo…", phraseOf(holding));
   else if (v.studentSpeaking) setState("student", "Habla un alumno");
   else setState("idle", "Esperando un signo");
 }
@@ -208,16 +209,10 @@ async function startMic(audioCtx) {
   audioCtx.createMediaStreamSource(stream).connect(analyser);
 }
 
-function findHand(result, name) {
-  const i = result.handedness.findIndex((categories) => categories[0].categoryName === name);
-  return i < 0 ? null : { landmarks: result.landmarks[i], world: result.worldLandmarks[i] };
-}
-
 function recognize(result) {
   const aspect = video.videoWidth / video.videoHeight || 4 / 3;
   const { signs, progress } = recognizer.update({
-    right: findHand(result, "Right"),
-    left: findHand(result, "Left"),
+    ...assignHands(result),
     t: performance.now(),
     aspect,
   });
