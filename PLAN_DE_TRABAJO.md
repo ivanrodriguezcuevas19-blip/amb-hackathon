@@ -84,8 +84,8 @@ umbrales, en las constantes `WAVE`, `THUMB_UP` y `LITTLE_UP` de `gestures.js`.
 - Hacer el signo completo (con su movimiento) también vale: las reglas no exigen que la mano esté quieta.
 - `good` se mantiene 0,7 s, y no 0,5 s, para que dé tiempo a que aparezca la segunda mano de `finish`.
 - Memoria: contar estas simplificaciones, y sobre todo que GOOD con dos manos (correcto en BSL) se lee como FINISHED.
-- **Imágenes:** van en `signos/` (`hello.jpeg`, `bsl-good.png`, `bsl-bad.png`, `bsl-finished.png`), **fuera de git**:
-  no tenemos permiso para redistribuirlas. Cada portátil necesita su copia; sin ellas, la app funciona igual.
+- **Imágenes:** van en `signos/` (`hello.jpeg`, `bsl-good.png`, `bsl-bad.png`, `bsl-finished.png`), en git desde el
+  14-dic. Son de british-sign.co.uk y los derechos son de sus autores; sin ellas, la app funciona igual.
 - Para cambiar un signo: `SIGNS`, sus tests y `node audio/generar.mjs`.
 
 ### 0.4 Archivos, dueño y qué falta
@@ -156,8 +156,8 @@ umbrales, en las constantes `WAVE`, `THUMB_UP` y `LITTLE_UP` de `gestures.js`.
 - La lógica va en módulos puros (sin DOM ni imports del CDN) con su test en `tests/`. `node --test tests/`
   tiene que pasar antes de cada push.
 - Comentarios y textos de la interfaz en español; módulos ES sin *bundler* ni `npm install`.
-- No subir PDF, `.env` ni grabaciones de vídeo o audio de personas (para el k-NN se guardan landmarks, no
-  imágenes). `.gitignore` ya excluye los PDF.
+- No subir PDF (salvo `FallosEquipo 9.pdf`), `.env` ni grabaciones de vídeo o audio de personas (para el k-NN se
+  guardan landmarks, no imágenes). `.gitignore` ya excluye los demás PDF.
 - Si cambias un contrato, el vocabulario o el estado de un archivo, actualiza este §0 en el mismo commit.
 - Cada bloque de cambios se apunta en el registro de §0.8, también en el mismo commit.
 
@@ -165,6 +165,9 @@ umbrales, en las constantes `WAVE`, `THUMB_UP` y `LITTLE_UP` de `gestures.js`.
 
 Lo más reciente, arriba. Rama `integracion/signos-bsl-y-demo`, fusionada con `main` el 14-dic.
 
+- **14-dic · Ilustraciones y fallos de la feria.** Se suben `signos/` (4 ilustraciones de british-sign.co.uk, hasta ahora
+  fuera de git por la licencia) y `FallosEquipo 9.pdf` (los tres fallos de la feria
+  y el canal de respuesta). Sin cambios de código, solo comentarios. **Falta confirmar el permiso de las ilustraciones.**
 - **14-dic · Bloque 3, interfaz de la demo.** Fichas con ilustración, gesto, frase, origen y tecla; barra de «manteniendo»
   y, al reconocerse, ficha en verde con la latencia (**sin %**: las reglas no dan una confianza real; con k-NN saldrá de
   sus votos). Interruptor «Defensas: on/off». Modo proyector (P) con el subtítulo para la clase: solo lo que ya se está

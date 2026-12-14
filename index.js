@@ -151,7 +151,7 @@ function renderSigns() {
     if (image) {
       const img = document.createElement("img");
       img.alt = ""; // el gesto ya está descrito al lado
-      img.onerror = () => img.remove(); // signos/ no está en git
+      img.onerror = () => img.remove(); // sin ilustración, la ficha funciona igual
       img.src = image;
       li.append(img);
     }

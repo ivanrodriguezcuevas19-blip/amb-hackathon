@@ -103,7 +103,7 @@ test("sirve la app pero no ficheros ocultos ni de fuera de la carpeta", async ()
 });
 
 test("sirve las ilustraciones de los signos (.png, .jpeg y .webp) con su tipo; si faltan, 404", async () => {
-  const root = mkdtempSync(join(os.tmpdir(), "signos-")); // signos/ no está en git
+  const root = mkdtempSync(join(os.tmpdir(), "signos-"));
   const { server, base } = await start({ root });
   for (const type of ["png", "jpeg", "webp"]) {
     writeFileSync(join(root, `x.${type}`), "x");

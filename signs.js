@@ -10,7 +10,7 @@ import {
 } from "./gestures.js";
 
 // gesture: descripción del gesto que ve el profesor. source: de dónde sale el signo.
-// image (opcional): signos/ no está en git por la licencia de las ilustraciones; la ficha funciona sin ella.
+// image (opcional): ilustración de british-sign.co.uk en signos/; la ficha funciona sin ella.
 export const SIGNS = [
   { name: "hello", phrase: "Good morning, everyone!", gesture: "Saluda con la mano abierta junto a la cabeza", source: "BSL", image: "signos/hello.jpeg", pose: isWavePose, motion: waveMotion },
   // 0,7 s: da tiempo a que aparezca la segunda mano de FINISH
