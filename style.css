@@ -44,13 +44,9 @@ button:disabled { opacity: 0.5; cursor: progress; }
   gap: 0.5rem 1.25rem;
   padding: 1rem 1.5rem 0.75rem;
 }
-.draft {
-  font-size: 0.9rem;
-  color: #7a4f00;
-  background: #fdf0d2;
-  border-left: 4px solid var(--amber);
-  padding: 0.15rem 0.6rem;
-}
+.top-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-left: auto; }
+.top-actions .secondary { padding: 0.35rem 0.9rem; }
+#btnDefenses[aria-checked="false"] { background: var(--amber); }
 
 /* Banda de estado: el elemento que se ve de reojo desde la pizarra */
 .state {
@@ -171,18 +167,42 @@ kbd { font: 600 0.85rem var(--font); border: 1px solid var(--ink-soft); border-r
 .noise-row output { font-weight: 800; font-variant-numeric: tabular-nums; }
 .noise-status { color: var(--ink-soft); font-size: 0.95rem; font-variant-numeric: tabular-nums; }
 
-/* Fichas de vocabulario: la frase en inglés manda; el gesto, debajo */
-.signs { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+/* Fichas de vocabulario: ilustración (si está), frase en inglés y gesto */
+.signs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.6rem; }
 .signs li {
+  position: relative;
   background: var(--paper);
   border: 2px solid var(--rule);
   border-radius: 0.5rem;
-  padding: 0.6rem 0.9rem;
-  transition: border-color 0.15s;
+  padding: 0.6rem 0.75rem 0.9rem;
+  overflow: hidden;
+  transition: border-color 0.15s, background-color 0.15s;
 }
 .signs li.active { border-color: var(--amber); }
-.sign-phrase { font-size: 1.25rem; font-weight: 800; }
-.sign-gesture { color: var(--ink-soft); font-size: 0.95rem; }
+.signs li.recognized { border-color: var(--green); background: #e3f3ea; }
+/* Barra de «manteniendo» */
+.signs li::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 0.4rem;
+  background: var(--amber);
+  transform: scaleX(var(--hold, 0));
+  transform-origin: left;
+}
+.signs img {
+  display: block;
+  width: calc(100% + 1.5rem);
+  margin: -0.6rem -0.75rem 0.5rem;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  object-position: top;
+}
+.sign-phrase { font-size: 1.1rem; font-weight: 800; line-height: 1.2; }
+.sign-gesture { color: var(--ink-soft); font-size: 0.9rem; line-height: 1.3; margin-top: 0.2rem; }
+.sign-meta { font-size: 0.85rem; margin-bottom: 0.25rem; }
+.sign-latency { font-size: 0.85rem; font-weight: 600; color: #166b3c; }
+.credit { color: var(--ink-soft); font-size: 0.85rem; margin-top: 0.4rem; }
 
 .phone { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
 .phone .secondary { margin-left: auto; }
@@ -205,6 +225,24 @@ kbd { font: 600 0.85rem var(--font); border: 1px solid var(--ink-soft); border-r
 
 .tech summary { cursor: pointer; color: var(--ink-soft); }
 .tech pre { font: 0.85rem/1.5 var(--font); white-space: pre-wrap; color: var(--ink-soft); margin: 0.5rem 0 0; }
+
+/* Modo proyector: tapa la página (la cámara sigue detrás) */
+.projector {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: 4vw;
+  text-align: center;
+  background: var(--paper);
+  border: 1.5rem solid var(--rule);
+}
+.projector[hidden] { display: none; }
+.projector[data-state="holding"], .projector[data-state="countdown"] { border-color: var(--amber); }
+.projector[data-state="waiting"], .projector[data-state="student"] { border-color: var(--blue); }
+.projector[data-state="speaking"] { border-color: var(--green); }
+.projector[data-state="notUnderstood"], .projector[data-state="warn"] { border-color: var(--red); }
+.subtitle { font-size: clamp(3rem, 11vw, 12rem); font-weight: 800; line-height: 1.05; letter-spacing: -0.01em; text-wrap: balance; }
 
 #flash { position: fixed; inset: 0; pointer-events: none; opacity: 0; }
 #flash.on { animation: flash 400ms ease-out; }

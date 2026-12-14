@@ -7,21 +7,16 @@
 // La lógica va en módulos puros con tests (signs.js, state.js); aquí solo se conecta: los eventos del navegador
 // entran en `machine.update()` y las acciones que devuelve se ejecutan en `act()`.
 
-// Versión fijada (nunca @latest): el .mjs y los .wasm deben ser de la misma versión
-import {
-  FilesetResolver,
-  HandLandmarker,
-  DrawingUtils,
-} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.2/vision_bundle.mjs";
 import { SIGNS, createSignRecognizer } from "./signs.js";
-import { assignHands } from "./gestures.js";
+import { assignHands, VERSIONS } from "./gestures.js";
 import { speech, initSpeech, speak, stop as stopSpeech } from "./speech.js";
 import { alertTeacher } from "./alerts.js";
 import { createStateMachine, DEFAULTS } from "./state.js";
 import { createVolumeGate, rms, pickThreshold, calibrateThreshold, toScale, fromScale } from "./volumen.js";
 
-const MEDIAPIPE_VERSION = "1.2.2"; // la misma que en el import de arriba
-const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`;
+// Versión fijada (nunca @latest): el .mjs y los .wasm deben ser de la misma versión
+const MEDIAPIPE_VERSION = "1.2.2";
+const MEDIAPIPE_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}`;
 const MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
 
@@ -37,14 +32,23 @@ const phoneEl = document.querySelector("#phone");
 const phoneLampEl = document.querySelector("#phoneLamp");
 const signsEl = document.querySelector("#signs");
 const btnCancel = document.querySelector("#btnCancel");
+const projectorEl = document.querySelector("#projector");
+const subtitleEl = document.querySelector("#subtitle");
+const btnDefenses = document.querySelector("#btnDefenses");
+const SUBTITLE_MS = 8000; // lo que dura el subtítulo de la clase desde que se empieza a decir
 const signCards = new Map(); // name → <li> de la ficha del signo
 
+let HandLandmarker; // de MediaPipe: se carga aparte (createHandLandmarker) para que las teclas 1–9 funcionen sin red
+let DrawingUtils;
 let handLandmarker;
 let delegate;
 let drawingUtils;
 let lastVideoTime = -1;
-let voice = null;
-let holding = null; // signo que se está manteniendo (anillo de progreso), antes de reconocerse
+let voice; // undefined mientras carga; null si no hay
+let progress = []; // signos que se están manteniendo, antes de reconocerse: [{ hand, progress, name }]
+let notice = ["idle", "Cargando el modelo de manos"]; // lo que se enseña en reposo hasta que la cámara funcione
+let simulated = false; // el último signo vino del teclado y aún no se ha visto ninguna mano
+let subtitleTimer;
 let lastSpoken = true; // si el último "speak" sonó de verdad (para el historial)
 const recognizer = createSignRecognizer();
 const machine = createStateMachine();
@@ -67,7 +71,7 @@ let lastLevelShown = 0;
 // Banda de estado. kind: idle | holding | countdown | waiting | speaking | student | notUnderstood | warn
 // (los colores del plan, §1). Se llama en cada fotograma: solo toca el DOM si algo cambia.
 function setState(kind, label, phrase = "") {
-  if (stateEl.dataset.state !== kind) stateEl.dataset.state = kind;
+  if (stateEl.dataset.state !== kind) stateEl.dataset.state = projectorEl.dataset.state = kind;
   if (stateLabelEl.textContent !== label) stateLabelEl.textContent = label;
   if (statePhraseEl.textContent !== phrase) statePhraseEl.textContent = phrase;
 }
@@ -77,7 +81,13 @@ const phraseOf = (name) => SIGNS.find((s) => s.name === name)?.phrase ?? "";
 // Pinta lo que dice state.js (view) en la banda de estado
 function render() {
   const v = machine.view(performance.now());
-  for (const [name, li] of signCards) li.classList.toggle("active", name === holding);
+  const holding = progress[0]?.name;
+  for (const [name, li] of signCards) {
+    const hold = progress.find((p) => p.name === name);
+    li.classList.toggle("active", Boolean(hold));
+    li.classList.toggle("recognized", phraseOf(name) === v.phrase);
+    li.style.setProperty("--hold", hold?.progress ?? 0);
+  }
   // Barra de la cuenta atrás: se vacía en countdownMs (CSS, sin texto que cambie en cada fotograma)
   stateEl.style.setProperty("--left", v.state === "countdown" ? v.remainingMs / DEFAULTS.countdownMs : 0);
   btnCancel.hidden = !["countdown", "waiting", "speaking"].includes(v.state);
@@ -86,9 +96,10 @@ function render() {
   else if (v.state === "waiting") setState("waiting", "Habla un alumno: lo diré cuando termine", v.phrase);
   else if (v.state === "speaking") setState("speaking", "Diciendo en voz alta", v.phrase);
   else if (v.state === "notUnderstood") setState("notUnderstood", "No te he entendido: repite el signo");
-  else if (!voice) setState("warn", "No hay voz local en inglés: los signos no se dirán en voz alta");
+  else if (voice === null && notice?.[0] !== "warn") setState("warn", "No hay voz local en inglés: los signos no se dirán en voz alta");
   else if (holding) setState("holding", "Sigue con el signo…", phraseOf(holding));
   else if (v.studentSpeaking) setState("student", "Habla un alumno");
+  else if (notice) setState(...notice);
   else setState("idle", "Esperando un signo");
 }
 
@@ -101,11 +112,13 @@ function act(action) {
   switch (action.type) {
     case "speak":
       lastSpoken = speak(action.phrase);
+      showSubtitle(action.phrase);
       // Si no puede sonar no llegará ttsEnd: se cierra ya (en una microtarea, fuera de este bucle de acciones)
       if (!lastSpoken) queueMicrotask(() => run({ type: "ttsEnd" }));
       break;
     case "stopSpeech":
       stopSpeech();
+      showSubtitle("");
       break;
     case "alert":
       alertTeacher(action.kind, action.text).then(showPhones);
@@ -119,9 +132,34 @@ function act(action) {
   }
 }
 
+// Subtítulo del modo proyector: solo lo que ya se está diciendo, nunca lo que aún se puede cancelar
+function showSubtitle(text) {
+  clearTimeout(subtitleTimer);
+  subtitleEl.textContent = text;
+  if (text) subtitleTimer = setTimeout(showSubtitle, SUBTITLE_MS, "");
+}
+
+// Un signo reconocido por la cámara o simulado con el teclado: a partir de aquí siguen el mismo camino
+function recognized({ name, phrase }, detail) {
+  signCards.get(name).querySelector(".sign-latency").textContent = detail;
+  run({ type: "sign", name, phrase });
+}
+
 function renderSigns() {
-  for (const { name, phrase, gesture } of SIGNS) {
+  for (const [i, { name, phrase, gesture, source, image }] of SIGNS.entries()) {
     const li = document.createElement("li");
+    if (image) {
+      const img = document.createElement("img");
+      img.alt = ""; // el gesto ya está descrito al lado
+      img.onerror = () => img.remove(); // signos/ no está en git
+      img.src = image;
+      li.append(img);
+    }
+    const meta = document.createElement("p");
+    meta.className = "sign-meta";
+    const key = document.createElement("kbd");
+    key.textContent = i + 1;
+    meta.append(key, ` ${source}`);
     const p = document.createElement("p");
     p.className = "sign-phrase";
     p.lang = "en";
@@ -129,7 +167,9 @@ function renderSigns() {
     const g = document.createElement("p");
     g.className = "sign-gesture";
     g.textContent = gesture ?? name;
-    li.append(p, g);
+    const latency = document.createElement("p");
+    latency.className = "sign-latency";
+    li.append(meta, p, g, latency);
     signsEl.append(li);
     signCards.set(name, li);
   }
@@ -137,7 +177,9 @@ function renderSigns() {
 
 // Con GPU si se puede; si no, CPU. Para comparar: ?delegate=cpu
 async function createHandLandmarker() {
-  const vision = await FilesetResolver.forVisionTasks(WASM_URL);
+  const mediapipe = await import(`${MEDIAPIPE_URL}/vision_bundle.mjs`);
+  ({ HandLandmarker, DrawingUtils } = mediapipe);
+  const vision = await mediapipe.FilesetResolver.forVisionTasks(`${MEDIAPIPE_URL}/wasm`);
   const options = { baseOptions: { modelAssetPath: MODEL_URL }, runningMode: "VIDEO", numHands: 2 };
   const requested = new URLSearchParams(location.search).get("delegate")?.toUpperCase();
   for (const candidate of requested === "CPU" ? ["CPU"] : ["GPU", "CPU"]) {
@@ -167,18 +209,20 @@ async function startCamera() {
   drawingUtils = new DrawingUtils(ctx);
 }
 
-function predictWebcam() {
+// Corre desde que se abre la página: los signos simulados necesitan los tiempos de state.js aunque no haya cámara
+function frame() {
+  requestAnimationFrame(frame);
+  listen();
+  run({ type: "tick" }); // que venzan la cuenta atrás, la espera y el watchdog aunque no haya fotograma nuevo
+  render();
+  // Al final: si MediaPipe falla, el micro, los tiempos y las teclas siguen funcionando.
   // detectForVideo necesita marcas de tiempo crecientes: solo procesamos fotogramas nuevos
-  if (video.currentTime !== lastVideoTime) {
+  if (drawingUtils && video.currentTime !== lastVideoTime) {
     lastVideoTime = video.currentTime;
     const result = handLandmarker.detectForVideo(video, performance.now());
     drawHands(result);
     recognize(result);
   }
-  listen();
-  run({ type: "tick" }); // que venzan la cuenta atrás, la espera y el watchdog aunque no haya fotograma nuevo
-  render();
-  requestAnimationFrame(predictWebcam);
 }
 
 // Volumen del micro → evento "student" de state.js
@@ -191,7 +235,8 @@ function listen() {
     const level = rms(micBuffer);
     // Mientras suena nuestra voz (y micGuardMs después) se descarta lo oído: si no, la cola de la frase
     // encendería la puerta y avisaría de un alumno al acabar cada frase (fallo 3)
-    if (view.micIgnored) gate.reset();
+    // Al calibrar tampoco cuenta: el umbral antiguo puede estar por debajo del ruido de fondo
+    if (view.micIgnored || calibration) gate.reset();
     else loud = gate.update(level, t);
     calibrate(level, t, view.micIgnored);
     noiseBarEl.style.setProperty("--level", toScale(level));
@@ -261,16 +306,18 @@ async function startMic(audioCtx) {
 
 function recognize(result) {
   const aspect = video.videoWidth / video.videoHeight || 4 / 3;
-  const { signs, progress } = recognizer.update({
+  const out = recognizer.update({
     ...assignHands(result),
     t: performance.now(),
     aspect,
   });
+  progress = out.progress;
   drawProgress(progress);
-  holding = progress[0]?.name ?? null;
   // Bajar las manos durante la cuenta atrás la cancela (fallo 1); state.js tolera parpadeos cortos
-  run({ type: "hands", visible: result.landmarks.length > 0 });
-  for (const { name, phrase } of signs) run({ type: "sign", name, phrase });
+  const visible = result.landmarks.length > 0;
+  if (visible) simulated = false;
+  if (!simulated) run({ type: "hands", visible }); // en un signo simulado nadie ha levantado las manos: no es cancelar
+  for (const sign of out.signs) recognized(sign, `Reconocido en ${Math.round(sign.latencyMs)} ms`);
 }
 
 // Historial: lo que oyó la clase y, tachado, lo que no llegó a decirse (cancelado, caducado o sin voz)
@@ -353,6 +400,39 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("keyup", (e) => {
   if (e.key.toLowerCase() === "a") keyA = false;
 });
+window.addEventListener("blur", () => (keyA = false)); // al cambiar de ventana no llega el keyup
+
+// Respaldo para la feria: las teclas 1–9 simulan el signo n.º N. P: modo proyector.
+document.addEventListener("keydown", (e) => {
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return; // Cmd+1, Cmd+P… son del navegador
+  if (e.key.toLowerCase() === "p") setProjector(projectorEl.hidden);
+  const sign = SIGNS[Number(e.key) - 1];
+  if (!sign || voice === undefined) return; // la voz aún está cargando: no sonaría
+  simulated = true;
+  recognized(sign, `Simulado con la tecla ${e.key}`);
+});
+
+// Pantalla completa de toda la página, no solo del subtítulo: si no, se perdería el destello.
+// En Chrome, Esc sale de pantalla completa en vez de cancelar: ahí se cancela bajando las manos.
+function setProjector(on) {
+  projectorEl.hidden = !on;
+  for (const el of document.querySelectorAll(".top, .state, .desk")) el.inert = on;
+  if (on) document.documentElement.requestFullscreen().catch((e) => console.warn("Pantalla completa:", e.message));
+  else if (document.fullscreenElement) document.exitFullscreen();
+}
+document.querySelector("#btnProjector").addEventListener("click", () => setProjector(true));
+document.addEventListener("fullscreenchange", () => {
+  if (!document.fullscreenElement) setProjector(false);
+  else if (projectorEl.hidden) document.exitFullscreen(); // P dos veces seguidas: se cerró antes de terminar de entrar
+});
+
+// Para enseñar el problema de Midas en directo. La cuenta atrás de state.js sigue activa.
+btnDefenses.addEventListener("click", () => {
+  const on = btnDefenses.getAttribute("aria-checked") !== "true";
+  btnDefenses.setAttribute("aria-checked", on);
+  btnDefenses.textContent = `Defensas: ${on ? "on" : "off"}`;
+  recognizer.setDefenses(on ? VERSIONS.final : VERSIONS.sinDefensas);
+});
 
 async function pollPhones() {
   try {
@@ -370,16 +450,23 @@ async function app() {
   pollPhones();
   setInterval(pollPhones, 3000);
 
-  const [, v] = await Promise.all([createHandLandmarker(), initSpeech()]);
-  voice = v;
+  requestAnimationFrame(frame);
+
+  const [handsError] = await Promise.all([
+    createHandLandmarker().then(() => null, (error) => error),
+    initSpeech().then((v) => (voice = v)),
+  ]);
   document.querySelector("#env").textContent = [
-    `MediaPipe Tasks Vision ${MEDIAPIPE_VERSION}, delegado ${delegate}`,
+    `MediaPipe Tasks Vision ${MEDIAPIPE_VERSION}, ${handsError ? "no se pudo cargar" : `delegado ${delegate}`}`,
     `Voz: ${voice ? `${voice.name} (${voice.lang}, local)` : "ninguna local en inglés"}`,
     `Contexto seguro (cámara): ${window.isSecureContext ? "sí" : "no"}`,
   ].join("\n");
-  if (voice) setState("idle", "Listo. Activa la cámara para empezar.");
-  else setState("warn", "No hay voz local en inglés: los signos no se dirán en voz alta");
-
+  if (handsError) {
+    console.error(handsError);
+    notice = ["warn", `Sin reconocimiento de manos (¿hay internet?): usa las teclas 1–${SIGNS.length}`];
+    return;
+  }
+  notice = ["idle", "Listo. Activa la cámara para empezar."];
   btnCamera.disabled = false;
   btnCamera.addEventListener("click", async () => {
     btnCamera.disabled = true;
@@ -387,8 +474,7 @@ async function app() {
     try {
       await startCamera();
       document.querySelector("#cameraEmpty").hidden = true;
-      if (voice) setState("idle", "Esperando un signo");
-      requestAnimationFrame(predictWebcam);
+      notice = null;
       startMic(audioCtx).catch((error) => {
         console.error(error);
         micLevelEl.textContent = `No se pudo activar el micro (${error.message}): usa la tecla A para simular a un alumno`;
@@ -396,7 +482,7 @@ async function app() {
     } catch (error) {
       audioCtx.close();
       console.error(error);
-      setState("warn", `No se pudo activar la cámara: ${error.message}`);
+      notice = ["warn", `No se pudo activar la cámara: ${error.message}`];
       btnCamera.disabled = false;
     }
   });
@@ -406,5 +492,5 @@ try {
   await app();
 } catch (error) {
   console.error(error);
-  setState("warn", `No se pudo arrancar: ${error.message}`);
+  notice = ["warn", `No se pudo arrancar: ${error.message}`];
 }

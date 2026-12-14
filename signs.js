@@ -12,7 +12,7 @@ import {
 // gesture: descripción del gesto que ve el profesor. source: de dónde sale el signo.
 // image (opcional): signos/ no está en git por la licencia de las ilustraciones; la ficha funciona sin ella.
 export const SIGNS = [
-  { name: "hello", phrase: "Good morning, everyone!", gesture: "Saluda de lado a lado con la mano abierta, junto a la cabeza", source: "BSL", image: "signos/hello.jpeg", pose: isWavePose, motion: waveMotion },
+  { name: "hello", phrase: "Good morning, everyone!", gesture: "Saluda con la mano abierta junto a la cabeza", source: "BSL", image: "signos/hello.jpeg", pose: isWavePose, motion: waveMotion },
   // 0,7 s: da tiempo a que aparezca la segunda mano de FINISH
   { name: "good", phrase: "Well done!", gesture: "Pulgar arriba con una sola mano", source: "BSL", image: "signos/bsl-good.png", test: isGood, holdMs: 700 },
   { name: "bad", phrase: "Not quite, try again.", gesture: "Puño con el meñique hacia arriba", source: "BSL", image: "signos/bsl-bad.png", test: isBad, holdMs: 500 },
@@ -21,13 +21,14 @@ export const SIGNS = [
   { name: "descanso", phrase: "Let's take a break.", gesture: "T de «tiempo muerto»", source: "gesto propio", test: isTimeOut, holdMs: 500 },
 ];
 
-// Devuelve un reconocedor: update({ right, left, t, aspect }) → { signs, progress }
+// Devuelve un reconocedor: update({ right, left, t, aspect }) → { signs, progress }; setDefenses(VERSIONS.…)
 //   signs: signos reconocidos en este fotograma [{ name, phrase, latencyMs }]
 //   progress: anillos de "manteniendo el signo" [{ hand, progress, name }]
 export function createSignRecognizer(signs = SIGNS) {
   const byName = new Map(signs.map((s) => [s.name, s]));
   const controller = new GestureController({ defenses: VERSIONS.final, customGestures: signs });
   return {
+    setDefenses: (defenses) => controller.setDefenses(defenses),
     update(frame) {
       const { actions, feedback } = controller.update(frame);
       return { signs: actions.map((a) => ({ ...a, phrase: byName.get(a.name).phrase })), progress: feedback };

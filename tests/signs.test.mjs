@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SIGNS, createSignRecognizer } from "../signs.js";
+import { VERSIONS } from "../gestures.js";
 import { makeHand, OPEN, FIST, THUMB } from "./hands.mjs";
 
 const DT = 1000 / 30;
@@ -125,4 +126,15 @@ test("HELLO: saludar durante el cooldown de otro signo y bajar la mano no lo dic
   // GOOD salta a los 0,7 s (cooldown hasta 1,5 s); saludo rápido y mano abajo justo antes de que acabe
   const signs = play(rec, 2500, (t) => (t < 720 ? { right: thumbs.right } : t < 1400 ? wave({}, 0.06, 400)(t) : {}));
   assert.deepEqual(names(signs), ["good"]);
+});
+
+test("setDefenses: sin defensas el signo salta en el primer fotograma y sin anillo; al volver, exige el hold", () => {
+  const rec = createSignRecognizer();
+  rec.setDefenses(VERSIONS.sinDefensas);
+  const { signs, progress } = rec.update({ ...X, t: 0 });
+  assert.deepEqual(names(signs), ["silencio"]);
+  assert.deepEqual(progress, []);
+  rec.setDefenses(VERSIONS.final);
+  assert.equal(run(rec, X, 10, 100).length, 0);
+  assert.deepEqual(names(run(rec, X, 10, 100 + 10 * DT)), ["silencio"]);
 });

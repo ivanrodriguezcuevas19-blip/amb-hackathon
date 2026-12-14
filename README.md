@@ -48,6 +48,10 @@ node --test tests/*.test.mjs   # tests
 4. Ajusta el ruido en el panel «Ruido del aula»: con la clase en silencio, pulsa **«Calibrar silencio (3 s)»**, o mueve
    el umbral a mano. La barra enseña el nivel del micro y se pone azul cuando cuenta como «habla un alumno». El umbral
    se recuerda en ese navegador; `?umbral=0.05` en la URL manda sobre el guardado.
+5. Para la demo:
+   - **P**: modo proyector, con la frase en grande para la clase (P o Esc para salir).
+   - **Teclas 1–6**: simulan el signo de esa ficha, también sin cámara o sin internet. **Esc** cancela.
+   - **«Defensas: on/off»**: sin defensas, cualquier gesto de paso dispara un signo (el problema de Midas).
 
 Las ilustraciones de los signos son de british-sign.co.uk y **no están en el repositorio** (no tenemos permiso para
 redistribuirlas): cópialas a mano en `signos/`. Sin ellas la app funciona igual.

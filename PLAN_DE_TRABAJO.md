@@ -28,7 +28,7 @@ Escenario: un profesor sordo **británico** de inglés. Los signos son de la **B
 
 Cámara → MediaPipe (21 puntos por mano) → 6 signos (4 de la BSL + 2 gestos propios, §0.3) → voz local en inglés (`en-GB`)
 del sistema → historial con hora + destello verde en el portátil + vibración en el S24.
-Tests: `node --test tests/*.test.mjs` (99 tests: `gestures.js`, `signs.js`, `server.mjs`, `state.js`, `alerts.js`, `speech.js`, `muestras.js` y `volumen.js`; en Node ≥ 22 `node --test tests/` falla porque toma la carpeta como un archivo).
+Tests: `node --test tests/*.test.mjs` (100 tests: `gestures.js`, `signs.js`, `server.mjs`, `state.js`, `alerts.js`, `speech.js`, `muestras.js` y `volumen.js`; en Node ≥ 22 `node --test tests/` falla porque toma la carpeta como un archivo).
 
 ### 0.2 Cómo arrancarlo
 
@@ -38,7 +38,7 @@ Tests: `node --test tests/*.test.mjs` (99 tests: `gestures.js`, `signs.js`, `ser
      cerrar la terminal o si el servidor falla). Así no queda nada abierto ni hay que acordarse de cerrarlo.
    - **Solo el portátil** (sin móvil): `node server.mjs`. No toca el cortafuegos.
    - Node ≥ 18; no hace falta `npm install`.
-2. En el Mac, abrir **http://localhost:8000** → «Activar cámara». No abrir `index.html` con doble clic ni con
+2. En el Mac, abrir **http://localhost:8000** → «Activar cámara». Sin cámara o sin internet, las teclas 1–6 simulan los signos. No abrir `index.html` con doble clic ni con
    otro servidor: sin `server.mjs` no hay vibración (el portátil lo indica: «sin servidor»).
 3. Móvil: activar el **hotspot del S24** y conectar el Mac a él. En Chrome del S24, abrir la URL que imprime el
    servidor en la línea «Móvil (mismo hotspot)» y tocar «Activar avisos». Subir a mano el tiempo de bloqueo
@@ -92,7 +92,7 @@ umbrales, en las constantes `WAVE`, `THUMB_UP` y `LITTLE_UP` de `gestures.js`.
 
 | Archivo | Dueño | Estado | Qué falta |
 |---|---|---|---|
-| `index.html`, `style.css`, `index.js` | Iván (integración) | Esqueleto con `state.js` conectado (Dante): cuenta atrás, cancelación, espera en azul, historial con lo cancelado; micro conectado con `volumen.js` (la tecla A queda de respaldo); panel «Ruido del aula» con el nivel en directo, el umbral y «Calibrar silencio» | Cambiar la puerta de volumen por CLAP (mismo evento `{ type: "student", speaking }`); zona de interés (§3.4); «no veo tu mano» (fallo 8) |
+| `index.html`, `style.css`, `index.js` | Iván (integración) | Interfaz de la demo, con `state.js` conectado (Dante): fichas, defensas on/off, modo proyector (P), teclas 1–9, cuenta atrás, cancelación, espera en azul, historial con lo cancelado; micro conectado con `volumen.js` (la tecla A queda de respaldo); panel «Ruido del aula» con el nivel en directo, el umbral y «Calibrar silencio» | Cambiar la puerta de volumen por CLAP (mismo evento `{ type: "student", speaking }`); zona de interés (§3.4); «no veo tu mano» (fallo 8) |
 | `gestures.js` | Iván | Con tests: posturas, movimiento de HELLO (`Track`), hold, histéresis y cooldown. Se han quitado los gestos del mando de la P2 | Calibrar `WAVE`, `THUMB_UP` y `LITTLE_UP` con la cámara |
 | `signs.js` | Iván (vocabulario: Keneth) | Vocabulario de la demo con reglas, con tests (§0.3) | k-NN (§3.1), si llega; HELLO lleva movimiento y un k-NN estático no lo distingue |
 | `speech.js` | Dante | Hecho, con tests: voz local preferida (Daniel; nunca las voces de efectos de macOS), `stop()`, watchdog y plan B con audios pregrabados (`?voz=audio` lo fuerza) | Probar en el portátil de la feria qué voz elige |
@@ -112,7 +112,7 @@ umbrales, en las constantes `WAVE`, `THUMB_UP` y `LITTLE_UP` de `gestures.js`.
 - `signs.js`: `SIGNS` (la interfaz pinta una ficha por signo con `phrase`, `gesture`, `source` = `BSL | gesto propio` e
   `image`, opcional);
   `createSignRecognizer().update({ right, left, t, aspect })` →
-  `{ signs: [{ name, phrase, latencyMs }], progress: [{ hand, progress, name }] }`.
+  `{ signs: [{ name, phrase, latencyMs }], progress: [{ hand, progress, name }] }`; `setDefenses(VERSIONS.final | VERSIONS.sinDefensas)`.
 - `volumen.js`: `createVolumeGate({ threshold, onMs, offMs })` → `{ threshold, setThreshold(v), update(level, t) → on, reset() }`.
   Con él, `index.js` manda `{ type: "student", speaking }` a `state.js` (CLAP mandará el mismo evento).
   Umbral inicial: `?umbral=` en la URL > `localStorage` («umbral») > `DEFAULT_THRESHOLD`, siempre dentro de `THRESHOLD_RANGE`.
@@ -140,6 +140,8 @@ umbrales, en las constantes `WAVE`, `THUMB_UP` y `LITTLE_UP` de `gestures.js`.
   (0,8 s) lo toma como «cancelar». Hay que mantenerla arriba hasta el verde: se ensaya, no se ha tocado `state.js`.
 - `isCrossed` (P2) no comprueba que las manos se crucen: con las muñecas juntas y los dedos abiertos en V también
   salta `silencio`.
+- En el modo proyector, Esc sale de pantalla completa (lo decide Chrome) y no cancela: ahí se cancela bajando las manos.
+- Un signo simulado con el teclado no se cancela por no haber manos; si la cámara ve una y luego desaparece, sí.
 - HELLO usa la altura en la imagen, no la cabeza: depende de cómo esté encuadrada la cámara (§3.4).
 - `grabador.js` tiene su propio `findHand()`: si MediaPipe etiqueta igual las dos manos, pierde una. La app ya usa
   `assignHands()` de `gestures.js`, que lo corrige (Keneth: cambiarlo antes de grabar muestras de `finish`).
@@ -163,22 +165,14 @@ umbrales, en las constantes `WAVE`, `THUMB_UP` y `LITTLE_UP` de `gestures.js`.
 
 Lo más reciente, arriba. Rama `integracion/signos-bsl-y-demo` (sin fusionar con `main`).
 
-- **Pendiente · Bloque 3, interfaz de la demo (sin empezar).** Archivos: `index.html`, `index.js`, `style.css` y `signs.js`.
-  `state.js` no se toca.
-  - *Fichas:* imagen (si falta el archivo, la ficha se ve sin ella), gesto, frase, «BSL» o «gesto propio» y número de
-    tecla. Barra de «manteniendo» dentro y ficha resaltada al reconocerse, con la **latencia y sin %**: con reglas no hay
-    una confianza real; cuando haya k-NN, saldrá de sus votos. Crédito «Ilustraciones: british-sign.co.uk».
-  - *Defensas on/off:* `createSignRecognizer()` expone `setDefenses()` y alterna `VERSIONS.final` y `VERSIONS.sinDefensas`.
-    La cuenta atrás de `state.js` sigue activa en los dos casos.
-  - *Tecla P, modo proyector:* pantalla completa de toda la página (si no, se pierde el destello). En Chrome, Esc sale de
-    pantalla completa en vez de cancelar: ahí se cancela bajando las manos.
-  - *Teclas 1–9:* el signo n.º N entra por `state.js`. Con la cámara encendida y sin manos se cancelaría a los 0,2 s, así
-    que en un signo simulado bajar las manos solo cuenta si antes se vio una. El bucle tiene que arrancar sin cámara.
-    Ignorar las teclas con Cmd/Ctrl (Cmd+P, Cmd+1).
-  - *Textos:* quitar «Esqueleto… LSE» de la cabecera y «Mantén el signo medio segundo» (HELLO se mueve y GOOD son 0,7 s).
-  - *Por decidir:* (a) si el subtítulo enseña solo lo ya dicho o también la cuenta atrás; (b) si las teclas deben
-    funcionar sin internet (hoy, si no carga MediaPipe del CDN, no arranca `index.js`).
-  - *Al cerrar:* tests, carga en Chrome sin errores y revisión crítica del diff completo de la rama.
+- **14-dic · Bloque 3, interfaz de la demo.** Fichas con ilustración, gesto, frase, origen y tecla; barra de «manteniendo»
+  y, al reconocerse, ficha en verde con la latencia (**sin %**: las reglas no dan una confianza real; con k-NN saldrá de
+  sus votos). Interruptor «Defensas: on/off». Modo proyector (P) con el subtítulo para la clase: solo lo que ya se está
+  diciendo, 8 s, y marco con el color de estado. Teclas 1–9 simulan el signo n.º N, también sin cámara y **sin internet**
+  (MediaPipe se carga aparte). Fuera los textos «LSE» y «Esqueleto». Comprobado en Chrome con cámara simulada: GOOD de
+  extremo a extremo con MediaPipe real (sobre su ilustración), cancelar bajando la mano y con Esc, y arranque sin
+  MediaPipe ni imágenes. De la revisión: los tiempos ya no dependen de que MediaPipe funcione, calibrar no dispara avisos
+  y la tecla A no se queda pulsada al cambiar de ventana. **Falta probarlo con una persona delante de la cámara.**
 - **14-dic · Bloque 2, umbral de ruido.** Panel «Ruido del aula»: nivel del micro en directo (azul = habla un alumno),
   umbral con control deslizante logarítmico (0,005–0,2) y «Calibrar silencio (3 s)» (percentil 95 × 1,5). El umbral se
   recuerda en el navegador; `?umbral=` manda sobre él. `setThreshold()` en `volumen.js`. Comprobado en Chrome con un
